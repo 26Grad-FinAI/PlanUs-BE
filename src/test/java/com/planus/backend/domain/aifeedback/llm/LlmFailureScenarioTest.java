@@ -191,6 +191,19 @@ class LlmFailureScenarioTest {
     }
 
     @Test
+    @DisplayName("스프링 밖에서 만들어 init()을 부르지 않은 클라이언트도 첫 호출에서 스스로 초기화된다 — 측정 하네스가 이 방식 (#162)")
+    void usableWithoutInit() throws Exception {
+        serve(n -> 200);
+        AnthropicLlmClient c = new AnthropicLlmClient();
+        ReflectionTestUtils.setField(c, "apiKey", "test-key");
+        ReflectionTestUtils.setField(
+                c, "baseUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+
+        assertThat(c.complete("s", "u")).isEqualTo("안녕");
+        assertThat(c.snapshotStats().success()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("정상 응답은 그대로 텍스트를 돌려주고 통계에 성공으로 센다")
     void normal() throws Exception {
         serve(n -> 200);
