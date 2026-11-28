@@ -516,6 +516,8 @@ public class FeedbackRenderer {
 
     private static final int EARLY_MONTH_MIN_REMAINING = 20;
 
+    private static final Pattern OVERSPEND_WORD = Pattern.compile("초과|넘");
+
     private static final Pattern SHARE_CLAIM = Pattern.compile("큰\\s*(?:부분|몫)");
 
     /** 서술어로 끝나는 절. '큰 부분' 주장에 묶이는 나열은 서술어 없이 쉼표로 이어진 절까지다. */
@@ -526,11 +528,17 @@ public class FeedbackRenderer {
      *
      * <p>주장 범위는 '큰 부분'이 있는 절과, 그 앞에 서술어 없이 쉼표로 나열된 절이다("A 9만 원, B 12만 원, C 6만 원이 큰 부분"). 앞 절이 "…가장
      * 컸고"처럼 서술어로 끝나면 범위에 넣지 않는다. 절 안에서 '이번 주'라고 밝힌 금액은 이번 주 값임을 말한 것이므로 허용한다.
+     * 같은 절에 '초과'·'넘'이 있고 금액이 카테고리의 월말 초과액이면 초과액을 말한 것이다("월말 초과 10만 3천 원의 큰 부분"). 초과액을 통째로
+     * 허용하지 않는 이유: J037의 식대 이번 주 합계 124,200원이 식대 초과액 119,176원과 4% 차이라 허용 오차 안에 들어가 오류를 놓친다.
      * #141 판정 68건에서 판정자가 틀렸다고 본 J037만 잡고 다른 항목은 잡지 않았다.
      */
     boolean verifyLargeShare(String text, FeedbackContext c) {
         List<Long> bigs = c.overspendCategories().stream()
                 .map(CategoryOverspend::largestSingleWon)
+                .filter(v -> v > 0)
+                .toList();
+        List<Long> overs = c.overspendCategories().stream()
+                .map(CategoryOverspend::overAmountWon)
                 .filter(v -> v > 0)
                 .toList();
         for (String sentence : sentences(text)) {
@@ -542,8 +550,11 @@ public class FeedbackRenderer {
                         && !PREDICATE_END.matcher(clauses[from - 1].strip()).find()) from--;
                 for (int k = from; k <= i; k++) {
                     if (clauses[k].contains("이번 주")) continue;
+                    boolean sayingOverspend = OVERSPEND_WORD.matcher(clauses[k]).find();
                     for (MoneyMention m : extractMoneyMentions(clauses[k])) {
-                        if (bigs.stream().noneMatch(b -> matches(m, b))) return false;
+                        if (bigs.stream().anyMatch(b -> matches(m, b))) continue;
+                        if (sayingOverspend && overs.stream().anyMatch(o -> matches(m, o))) continue;
+                        return false;
                     }
                 }
             }

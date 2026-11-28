@@ -797,6 +797,20 @@ class FeedbackRendererTest {
         }
 
         @Test
+        @DisplayName("같은 절에 '초과'·'넘'이 있고 금액이 카테고리 초과액이면 허용 — 측정에서 나온 오탐 두 문장 (#162)")
+        void largeShare_overspendAmountAllowedWhenSayingOverspend() {
+            FeedbackContext ctx = largeSingleWeek(12); // 보건 초과 129,313원, 식대 초과 119,176원
+
+            assertThat(renderer.verifyLargeShare("기타에서 월말 예상 초과 12만 9천 원의 큰 부분을 차지해요.", ctx))
+                    .isTrue();
+            assertThat(renderer.verifyLargeShare("식대가 이번 달 예산을 11만 9천 원 넘을 것 같은데 이 한 건이 큰 부분이에요.", ctx))
+                    .isTrue();
+            // 초과를 말하지 않고 초과액과 비슷한 이번 주 합계를 '큰 부분'에 붙이면 계속 거절 (J037: 124,200원 ≈ 초과 119,176원)
+            assertThat(renderer.verifyLargeShare("식대에서 족발·카페 12만 4천 원이 큰 부분이에요.", ctx))
+                    .isFalse();
+        }
+
+        @Test
         @DisplayName("'이번 주'라고 밝힌 금액은 '큰 부분' 주장에 있어도 허용 — #141 J032 (판정 O) (#162)")
         void largeShare_explicitThisWeekAllowed() {
             FeedbackContext ctx = largeSingleWeek(12);
