@@ -115,16 +115,36 @@ class SimulationLlmTextMeasureTest {
                     }
                     if (!any) noNumber++;
                 }
-                out.append(asOf).append('\t').append(e.categoryId()).append('\t').append(cur).append('\t')
-                        .append(e.targetBehavior()).append('\t').append(e.contextInsight()).append('\t')
-                        .append(count).append('\t').append(avg).append('\n');
+                out.append(asOf)
+                        .append('\t')
+                        .append(e.categoryId())
+                        .append('\t')
+                        .append(cur)
+                        .append('\t')
+                        .append(e.targetBehavior())
+                        .append('\t')
+                        .append(e.contextInsight())
+                        .append('\t')
+                        .append(count)
+                        .append('\t')
+                        .append(avg)
+                        .append('\n');
             }
         }
         Files.writeString(Path.of(dir, "llm_out.tsv"), out.toString());
         System.out.printf(
                 "[#127 LLM 문구] 날짜 %d, 카드 %d | 현재행동 비움 %d, 목표행동 비움 %d, 인사이트 비움 %d | 횟수 표현 %d중 일치 %d | 금액 표현 %d중 근접 %d | '주 N회' 환산 %d | 숫자 없는 현재행동 %d%n",
-                dates.size(), cards, nullCur, nullTarget, nullInsight, countChecked, countOk, amountChecked, amountOk,
-                weeklyConv, noNumber);
+                dates.size(),
+                cards,
+                nullCur,
+                nullTarget,
+                nullInsight,
+                countChecked,
+                countOk,
+                amountChecked,
+                amountOk,
+                weeklyConv,
+                noNumber);
     }
 
     private static boolean near(long v, long truth) {
