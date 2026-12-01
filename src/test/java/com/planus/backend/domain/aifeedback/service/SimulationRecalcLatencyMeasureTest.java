@@ -1,9 +1,7 @@
 package com.planus.backend.domain.aifeedback.service;
 
 import com.planus.backend.TestcontainersConfig;
-import java.io.FileReader;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,7 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class SimulationRecalcLatencyMeasureTest {
 
-    private static final long USER_ID = 4L;
+    private static final long USER_ID = SimulationMeasureData.USER_ID;
 
     @Autowired
     private DataSource dataSource;
@@ -35,46 +33,12 @@ class SimulationRecalcLatencyMeasureTest {
     @Autowired
     private AiFeedbackService service;
 
-    private void copyIn(Connection c, String table, Path csv) throws Exception {
-        String header;
-        try (var r = new java.io.BufferedReader(new FileReader(csv.toFile(), java.nio.charset.StandardCharsets.UTF_8))) {
-            header = r.readLine();
-        }
-        if (header.startsWith("﻿")) header = header.substring(1);
-        String cols = String.join(",", java.util.Arrays.stream(header.split(","))
-                .map(s -> "\"" + s.trim() + "\"")
-                .toList());
-        try (var r = new FileReader(csv.toFile(), java.nio.charset.StandardCharsets.UTF_8)) {
-            // 드라이버가 runtimeOnly라 리플렉션으로 CopyManager를 쓴다
-            Object pg = c.unwrap(Class.forName("org.postgresql.PGConnection"));
-            Object copy = pg.getClass().getMethod("getCopyAPI").invoke(pg);
-            copy.getClass()
-                    .getMethod("copyIn", String.class, java.io.Reader.class)
-                    .invoke(copy, "COPY \"" + table + "\" (" + cols + ") FROM STDIN WITH (FORMAT csv, HEADER true)", r);
-        }
-    }
-
     @Test
     @DisplayName("[측정] 절약 시뮬레이션 재계산 응답 시간 — 실제 PostgreSQL, 한 사용자의 약 10개월치")
     void recalcLatency() throws Exception {
         String dir = System.getenv("SIM_LATENCY_DIR");
         Assumptions.assumeTrue(dir != null, "SIM_LATENCY_DIR 미설정 → 스킵");
-        Path d = Path.of(dir);
-
-        try (Connection c = dataSource.getConnection()) {
-            c.setAutoCommit(true);
-            try (var st = c.createStatement()) {
-                st.execute("SET session_replication_role = replica"); // 내보낸 한 사용자분만 넣으므로 FK 검사 생략
-            }
-            copyIn(c, "user", d.resolve("user.csv"));
-            copyIn(c, "user_profile", d.resolve("user_profile.csv"));
-            copyIn(c, "budget", d.resolve("budget.csv"));
-            copyIn(c, "budget_category", d.resolve("budget_category.csv"));
-            copyIn(c, "expense", d.resolve("expense.csv"));
-            try (var st = c.createStatement()) {
-                st.execute("SET session_replication_role = DEFAULT");
-            }
-        }
+        SimulationMeasureData.load(dataSource, Path.of(dir));
 
         LocalDate first = LocalDate.of(2026, 3, 1);
         LocalDate last = LocalDate.of(2026, 11, 25);
