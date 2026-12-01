@@ -23,7 +23,7 @@ spring:
       api-key: ${ANTHROPIC_API_KEY}
       chat:
         options:
-          model: claude-sonnet-4-5
+          model: claude-sonnet-4-6
           max-tokens: 800
 
 planus:
@@ -31,7 +31,7 @@ planus:
     weekly-cron: "0 0 9 * * MON"
     llm:
       api-key: ${ANTHROPIC_API_KEY}
-      model: claude-sonnet-4-5
+      model: claude-sonnet-4-6
       max-tokens: 600
     # [3] 이상치 탐지
     point-z: 3.5
