@@ -818,7 +818,6 @@ class WalkForwardValidationTest {
         // AnthropicLlmClient 직접 생성 (리플렉션으로 @Value 필드 주입)
         AnthropicLlmClient rawLlmClient = new AnthropicLlmClient();
         setField(rawLlmClient, "apiKey", apiKey);
-        setField(rawLlmClient, "model", "claude-sonnet-4-5");
         setField(rawLlmClient, "maxTokens", 600);
         // 호출을 기록해 1차 통과 / 재시도 후 통과 / 템플릿 폴백을 집계한다 (#111)
         LlmRenderMeter stats = new LlmRenderMeter();
@@ -1255,7 +1254,6 @@ class WalkForwardValidationTest {
 
         AnthropicLlmClient rawLlmClient = new AnthropicLlmClient();
         setField(rawLlmClient, "apiKey", apiKey);
-        setField(rawLlmClient, "model", "claude-sonnet-4-5");
         setField(rawLlmClient, "maxTokens", 600);
         // 호출을 기록해 1차 통과 / 재시도 후 통과 / 템플릿 폴백을 집계한다 (#111)
         LlmRenderMeter stats = new LlmRenderMeter();
