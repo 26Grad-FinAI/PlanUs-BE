@@ -45,24 +45,34 @@ class SimulationRecalcLatencyMeasureTest {
         // 워밍업: JIT·커넥션·쿼리 계획 캐시
         for (int i = 0; i < 20; i++) service.computeActionsAsOf(USER_ID, last);
 
-        List<Long> micros = new ArrayList<>();
-        int withActions = 0;
+        List<Long> withMicros = new ArrayList<>();
+        List<Long> withoutMicros = new ArrayList<>();
         for (LocalDate day = first; !day.isAfter(last); day = day.plusDays(1)) {
             long t0 = System.nanoTime();
             var r = service.computeActionsAsOf(USER_ID, day);
-            micros.add((System.nanoTime() - t0) / 1_000);
-            if (!r.actions().isEmpty()) withActions++;
+            long us = (System.nanoTime() - t0) / 1_000;
+            (r.actions().isEmpty() ? withoutMicros : withMicros).add(us);
         }
-        Collections.sort(micros);
-        int n = micros.size();
+        report("액션 있는 날(전체 계산)", withMicros);
+        report("액션 없는 날(일찍 끝남)", withoutMicros);
+        List<Long> all = new ArrayList<>(withMicros);
+        all.addAll(withoutMicros);
+        report("전체", all);
+    }
+
+    private static void report(String label, List<Long> micros) {
+        if (micros.isEmpty()) return;
+        List<Long> v = new ArrayList<>(micros);
+        Collections.sort(v);
+        int n = v.size();
         System.out.printf(
-                "[#127 재계산 지연] 날짜 %d일 (액션 있음 %d일) | p50 %.1fms p95 %.1fms p99 %.1fms 최대 %.1fms | 평균 %.1fms%n",
+                "[#127 재계산 지연] %s %d일 | p50 %.1fms p95 %.1fms p99 %.1fms 최대 %.1fms | 평균 %.1fms%n",
+                label,
                 n,
-                withActions,
-                micros.get(n / 2) / 1000.0,
-                micros.get((int) (n * 0.95)) / 1000.0,
-                micros.get((int) (n * 0.99)) / 1000.0,
-                micros.get(n - 1) / 1000.0,
-                micros.stream().mapToLong(Long::longValue).average().orElse(0) / 1000.0);
+                v.get(n / 2) / 1000.0,
+                v.get((int) (n * 0.95)) / 1000.0,
+                v.get((int) (n * 0.99)) / 1000.0,
+                v.get(n - 1) / 1000.0,
+                v.stream().mapToLong(Long::longValue).average().orElse(0) / 1000.0);
     }
 }
