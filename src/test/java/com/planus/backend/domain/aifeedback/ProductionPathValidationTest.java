@@ -133,7 +133,6 @@ class ProductionPathValidationTest {
 
         AnthropicLlmClient raw = new AnthropicLlmClient();
         setField(raw, "apiKey", apiKey);
-        setField(raw, "model", "claude-sonnet-4-5");
         setField(raw, "maxTokens", 600);
         LlmRenderMeter weekly = new LlmRenderMeter();
         LlmRenderMeter monthly = new LlmRenderMeter();

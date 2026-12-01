@@ -16,7 +16,7 @@ import org.springframework.web.client.RestClient;
 /**
  * Anthropic Messages API 구현. application.yml:
  *   planus.ai.llm.api-key: ${ANTHROPIC_API_KEY}
- *   planus.ai.llm.model:   claude-sonnet-4-5   (보유 모델명으로 설정)
+ *   planus.ai.llm.model:   claude-sonnet-4-6   (보유 모델명으로 설정)
  *
  * <p>API 키 미설정 시 {@link #complete}에서 예외를 던지며,
  * {@link FeedbackRenderer}가 이를 캐치하여 템플릿 폴백을 사용한다.
@@ -58,8 +58,8 @@ public class AnthropicLlmClient implements LlmClient {
     @Value("${planus.ai.llm.api-key:}")
     private String apiKey;
 
-    @Value("${planus.ai.llm.model:claude-sonnet-4-5}")
-    private String model = "claude-sonnet-4-5";
+    @Value("${planus.ai.llm.model:claude-sonnet-4-6}")
+    private String model = "claude-sonnet-4-6";
 
     @Value("${planus.ai.llm.max-tokens:600}")
     private int maxTokens = 600;
