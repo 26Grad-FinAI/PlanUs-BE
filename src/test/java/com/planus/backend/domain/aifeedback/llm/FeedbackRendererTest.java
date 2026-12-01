@@ -727,6 +727,112 @@ class FeedbackRendererTest {
             assertThat(renderer.verifyPeriod("아직 월초라 속도를 조절하면 돼요.", unknown)).isTrue();
         }
 
+        /** 보건 안경 9만·식대 족발 5.3만·의류 6.7만 원이 큰 한 건인 주 (#141 재측정 J037과 같은 재료). */
+        private FeedbackContext largeSingleWeek(int remainingDays) {
+            return contextBuilder()
+                    .feedbackType(FeedbackType.ALERT)
+                    .remainingDaysInMonth(remainingDays)
+                    .overspendCategories(List.of(
+                            new FeedbackRenderer.CategoryOverspend(
+                                    "보건",
+                                    129_313,
+                                    90_000,
+                                    null,
+                                    1,
+                                    java.util.Map.of(),
+                                    0,
+                                    90_000,
+                                    "안경",
+                                    java.time.LocalDate.of(2026, 7, 17),
+                                    true),
+                            new FeedbackRenderer.CategoryOverspend(
+                                    "식대",
+                                    119_176,
+                                    124_200,
+                                    null,
+                                    7,
+                                    java.util.Map.of(),
+                                    0,
+                                    53_000,
+                                    "족발선생",
+                                    java.time.LocalDate.of(2026, 7, 3),
+                                    false),
+                            new FeedbackRenderer.CategoryOverspend(
+                                    "의류신발", 80_000, 67_000, null, 1, java.util.Map.of(), 0, 67_000, "세일")))
+                    .build();
+        }
+
+        @Test
+        @DisplayName("큰 한 건 줄에 날짜와 이번 주 포함 여부를 주고, '큰 부분'은 이 한 건에만 쓰라고 한다 (#162)")
+        void largeSingle_promptHasDateAndScope() {
+            assertThat(capturedUserPrompt(largeSingleWeek(12)))
+                    .contains("이번 달 큰 한 건: 안경 90,000원 (7월 17일, 이번 주 지출에 포함됨)")
+                    .contains("이번 달 큰 한 건: 족발선생 53,000원 (7월 3일, 이번 주 지출에 포함되지 않음)")
+                    .contains("'큰 부분'은 이 한 건에만 쓰고")
+                    .contains("이 날짜를 그대로 쓰고");
+        }
+
+        @Test
+        @DisplayName("'큰 부분'에 이번 주 합계를 붙이면 거절 — #141 재측정 J037 문장 (#162)")
+        void largeShare_rejectsWeekTotalAsShare() {
+            FeedbackContext ctx = largeSingleWeek(12);
+
+            assertThat(renderer.verifyLargeShare(
+                            "보건에서 안경 9만 원, 식대에서 족발·카페 12만 4천 원, 의류에서 세일 구매 6만 7천 원이 이번 달 초과의 큰 부분이고요.", ctx))
+                    .isFalse();
+            // 큰 한 건 금액만 나열하면 통과
+            assertThat(renderer.verifyLargeShare(
+                            "보건에서 안경 9만 원, 식대에서 족발 5만 3천 원, 의류에서 세일 구매 6만 7천 원이 이번 달 초과의 큰 부분이에요.", ctx))
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("'큰 부분' 앞 절이 서술어로 끝나면 그 금액은 주장에 묶지 않는다 — #141 J023·J053 구조 (#162)")
+        void largeShare_previousClauseWithPredicateNotIncluded() {
+            FeedbackContext ctx = largeSingleWeek(12);
+
+            assertThat(renderer.verifyLargeShare(
+                            "식대에서 큰 외식 한 건(57,500원)이 가장 컸고, 의류신발에서는 세일 구매 67,000원이 월말 초과의 큰 부분을 차지하고 있어요.", ctx))
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("같은 절에 '초과'·'넘'이 있고 금액이 카테고리 초과액이면 허용 — 측정에서 나온 오탐 두 문장 (#162)")
+        void largeShare_overspendAmountAllowedWhenSayingOverspend() {
+            FeedbackContext ctx = largeSingleWeek(12); // 보건 초과 129,313원, 식대 초과 119,176원
+
+            assertThat(renderer.verifyLargeShare("기타에서 월말 예상 초과 12만 9천 원의 큰 부분을 차지해요.", ctx))
+                    .isTrue();
+            assertThat(renderer.verifyLargeShare("식대가 이번 달 예산을 11만 9천 원 넘을 것 같은데 이 한 건이 큰 부분이에요.", ctx))
+                    .isTrue();
+            // 초과를 말하지 않고 초과액과 비슷한 이번 주 합계를 '큰 부분'에 붙이면 계속 거절 (J037: 124,200원 ≈ 초과 119,176원)
+            assertThat(renderer.verifyLargeShare("식대에서 족발·카페 12만 4천 원이 큰 부분이에요.", ctx))
+                    .isFalse();
+        }
+
+        @Test
+        @DisplayName("'이번 주'라고 밝힌 금액은 '큰 부분' 주장에 있어도 허용 — #141 J032 (판정 O) (#162)")
+        void largeShare_explicitThisWeekAllowed() {
+            FeedbackContext ctx = largeSingleWeek(12);
+
+            assertThat(renderer.verifyLargeShare("식대 전체가 이번 주만 12만 4천 원이라 월말 초과의 가장 큰 부분을 차지해요.", ctx))
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("남은 일수가 적은데 '이번 달 초'를 쓰면 거절, '이번 달 초과'는 시점이 아니다 — #141 J053 (#162)")
+        void period_thisMonthEarly() {
+            FeedbackContext late = largeSingleWeek(4);
+            FeedbackContext early = largeSingleWeek(25);
+
+            assertThat(renderer.verifyPeriod("기타에서 이번 달 초 액세서리 219,000원이 월말 초과의 큰 부분이에요.", late))
+                    .isFalse();
+            assertThat(renderer.verifyPeriod("이번 달 초과가 27만 원 예상돼요.", late)).isTrue();
+            assertThat(renderer.verifyPeriod("이달 초에 쓴 액세서리가 컸어요.", late)).isFalse();
+            assertThat(renderer.verifyPeriod("이번 달 초 액세서리 219,000원이 컸어요.", early))
+                    .isTrue();
+        }
+
         @Test
         @DisplayName("만족 톤: 초과 카테고리의 만족한 지출은 유지해도 괜찮다고 존중하되 줄인다면 횟수부터 (#141)")
         void tone_satisfiedKeepsChoice() {

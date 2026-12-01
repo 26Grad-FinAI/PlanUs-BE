@@ -293,7 +293,9 @@ public class FeedbackRenderer {
                     case "절약 효과 범위" ->
                         "'모두 지키면' 효과 금액은 [절약 액션]의 카테고리를 모두 말할 때만 쓸 것. 일부만 말하면 'X만 지키면' 숫자를 쓰거나 효과 숫자를 빼고 쓸 것.";
                     case "가장 큰 항목" -> "'가장 컸다'는 [이번 주 가장 큰 한 건]에만 쓰고, 다른 카테고리나 건수·배수가 큰 것에 쓰지 말 것.";
-                    case "시점" -> "이번 달 남은 일수가 적으므로 '월초'·'초반'이라고 쓰지 말고, 시점은 [예산·저축]의 남은 일수로만 말할 것.";
+                    case "시점" ->
+                        "이번 달 남은 일수가 적으므로 '월초'·'초반'·'이번 달 초'라고 쓰지 말 것. 시점은 [예산·저축]의 남은 일수로, 큰 한 건은 적힌 날짜 그대로 말할 것.";
+                    case "큰 부분" -> "'월말 초과의 큰 부분'은 [초과 예상 카테고리]의 '이번 달 큰 한 건' 금액에만 쓸 것. 이번 주 지출 합계를 쓰려면 '이번 주'라고 밝힐 것.";
                     case "평소 기준" -> "'평소'는 직전 4주 평균이다. 지난주와 비교한 금액에는 '지난주보다'라고 쓸 것.";
                     case "출력 형식" -> "마크다운 제목(#) 없이 문장만 쓰고, 단어 안에 영문·그리스 문자가 섞이지 않게 쓸 것.";
                     default -> "분석 재료와 맞지 않는 부분을 고칠 것.";
@@ -322,6 +324,7 @@ public class FeedbackRenderer {
         if (!verifyEffectScope(candidate, c)) return "절약 효과 범위";
         if (!verifyLargest(candidate, c)) return "가장 큰 항목";
         if (!verifyPeriod(candidate, c)) return "시점";
+        if (!verifyLargeShare(candidate, c)) return "큰 부분";
         if (checkFirstSentence && !verifyFirstSentence(candidate, c)) return "첫 문장 총지출";
         return null;
     }
@@ -502,7 +505,8 @@ public class FeedbackRenderer {
      * 이번 달 속도를 말한 구절("이번 달 전체로는 보통 이맘때보다 빠르게")은 실제 이번 달 속도와 같아야 한다 (#144 재측정: 좋은 예의 "빠르게"를 느린 주에도
      * 옮겨 씀). 구절은 쉼표·'지만'·'는데'로 나눈다.
      */
-    private static final Pattern EARLY_MONTH = Pattern.compile("월초|달\\s*초반|이달\\s*초반");
+    /** '이번 달 초'도 시점 표현이다(#162 J053). '이번 달 초과'는 제외. */
+    private static final Pattern EARLY_MONTH = Pattern.compile("월초|달\\s*초반|이달\\s*초반|(?:이번|이)\\s*달\\s*초(?![과반])");
 
     /** 남은 일수가 {@value #EARLY_MONTH_MIN_REMAINING}일보다 적은데 '월초'라고 쓰면 거절 (#141: 월말 주에 '아직 월초'). */
     boolean verifyPeriod(String text, FeedbackContext c) {
@@ -511,6 +515,52 @@ public class FeedbackRenderer {
     }
 
     private static final int EARLY_MONTH_MIN_REMAINING = 20;
+
+    private static final Pattern OVERSPEND_WORD = Pattern.compile("초과|넘");
+
+    private static final Pattern SHARE_CLAIM = Pattern.compile("큰\\s*(?:부분|몫)");
+
+    /** 서술어로 끝나는 절. '큰 부분' 주장에 묶이는 나열은 서술어 없이 쉼표로 이어진 절까지다. */
+    private static final Pattern PREDICATE_END = Pattern.compile("(?:고|며|는데|지만|서|요|다)\\s*$");
+
+    /**
+     * '월말 초과의 큰 부분' 주장에 붙은 금액은 큰 한 건 금액이어야 한다 (#162 J037: 이번 주 식대 합계 124,200원을 '큰 부분'이라 씀).
+     *
+     * <p>주장 범위는 '큰 부분'이 있는 절과, 그 앞에 서술어 없이 쉼표로 나열된 절이다("A 9만 원, B 12만 원, C 6만 원이 큰 부분"). 앞 절이 "…가장
+     * 컸고"처럼 서술어로 끝나면 범위에 넣지 않는다. 절 안에서 '이번 주'라고 밝힌 금액은 이번 주 값임을 말한 것이므로 허용한다.
+     * 같은 절에 '초과'·'넘'이 있고 금액이 카테고리의 월말 초과액이면 초과액을 말한 것이다("월말 초과 10만 3천 원의 큰 부분"). 초과액을 통째로
+     * 허용하지 않는 이유: J037의 식대 이번 주 합계 124,200원이 식대 초과액 119,176원과 4% 차이라 허용 오차 안에 들어가 오류를 놓친다.
+     * #141 판정 68건에서 판정자가 틀렸다고 본 J037만 잡고 다른 항목은 잡지 않았다.
+     */
+    boolean verifyLargeShare(String text, FeedbackContext c) {
+        List<Long> bigs = c.overspendCategories().stream()
+                .map(CategoryOverspend::largestSingleWon)
+                .filter(v -> v > 0)
+                .toList();
+        List<Long> overs = c.overspendCategories().stream()
+                .map(CategoryOverspend::overAmountWon)
+                .filter(v -> v > 0)
+                .toList();
+        for (String sentence : sentences(text)) {
+            String[] clauses = sentence.split(",\\s+");
+            for (int i = 0; i < clauses.length; i++) {
+                if (!SHARE_CLAIM.matcher(clauses[i]).find()) continue;
+                int from = i;
+                while (from > 0
+                        && !PREDICATE_END.matcher(clauses[from - 1].strip()).find()) from--;
+                for (int k = from; k <= i; k++) {
+                    if (clauses[k].contains("이번 주")) continue;
+                    boolean sayingOverspend = OVERSPEND_WORD.matcher(clauses[k]).find();
+                    for (MoneyMention m : extractMoneyMentions(clauses[k])) {
+                        if (bigs.stream().anyMatch(b -> matches(m, b))) continue;
+                        if (sayingOverspend && overs.stream().anyMatch(o -> matches(m, o))) continue;
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
 
     boolean verifyMonthPace(String text, FeedbackContext c) {
         if (c.pacing() == null || c.pacing().historicalAvgRate() <= 0) return true;
@@ -1350,9 +1400,22 @@ public class FeedbackRenderer {
                     // 이미 쓴 큰 한 건이 초과의 큰 부분이면 줄이라고 하지 않고 다음 달 계획으로 잇게 한다 (#141)
                     sb.append("  이번 달 큰 한 건: ")
                             .append(ov.largestSingleLabel() != null ? ov.largestSingleLabel() + " " : "")
-                            .append(exactWon(ov.largestSingleWon()))
-                            .append(
-                                    " — 월말 예상 초과의 큰 부분이다. 이미 쓴 돈이므로 줄이라고 하지 말고 다음 달 계획(예산 조정·미리 계획)으로 이어서 말할 것. 비율(%)은 쓰지 말 것\n");
+                            .append(exactWon(ov.largestSingleWon()));
+                    // 날짜와 이번 주 포함 여부를 함께 준다 — 없으면 LLM이 "이번 달 초" 같은 시점을 지어내고(#162 J053),
+                    // 이번 주 지출 합계를 이 한 건과 한 묶음으로 '큰 부분'이라 쓴다(#162 J037)
+                    if (ov.largestSingleDate() != null) {
+                        LocalDate d = ov.largestSingleDate();
+                        sb.append(" (")
+                                .append(d.getMonthValue())
+                                .append("월 ")
+                                .append(d.getDayOfMonth())
+                                .append("일");
+                        sb.append(ov.largestSingleThisWeek() ? ", 이번 주 지출에 포함됨" : ", 이번 주 지출에 포함되지 않음")
+                                .append(")");
+                    }
+                    sb.append(" — 월말 예상 초과의 큰 부분이다. '큰 부분'은 이 한 건에만 쓰고, 이번 주 지출 합계나 다른 거래에 쓰지 말 것."
+                            + " 시점을 말하려면 이 날짜를 그대로 쓰고 '이번 달 초' 같은 말로 바꾸지 말 것."
+                            + " 이미 쓴 돈이므로 줄이라고 하지 말고 다음 달 계획(예산 조정·미리 계획)으로 이어서 말할 것. 비율(%)은 쓰지 말 것\n");
                 }
                 appendMerchantCounts(sb, ov);
 
@@ -1947,6 +2010,8 @@ public class FeedbackRenderer {
      * @param merchantCounts 이번 주 거래처(결제 수단)별 건수, 건수 내림차순 (#111)
      * @param largestSingleWon 이번 달 이 카테고리에서 월말 예상 초과의 큰 부분(30% 이상)을 차지하는 한 건의 금액. 없으면 0 (#141)
      * @param largestSingleLabel 그 한 건의 거래처(없으면 null)
+     * @param largestSingleDate 그 한 건의 거래 날짜(없으면 null). 시점을 지어내지 않게 재료에 넣는다 (#162)
+     * @param largestSingleThisWeek 그 한 건이 이번 주 지출에 들어 있는지 — 이번 주 합계와 한 묶음으로 쓰지 않게 알린다 (#162)
      */
     public record CategoryOverspend(
             String categoryName,
@@ -1957,7 +2022,34 @@ public class FeedbackRenderer {
             Map<String, Integer> merchantCounts,
             long usualMonthlyWon,
             long largestSingleWon,
-            String largestSingleLabel) {
+            String largestSingleLabel,
+            LocalDate largestSingleDate,
+            boolean largestSingleThisWeek) {
+
+        /** 큰 한 건 날짜 없이 만드는 형식. */
+        public CategoryOverspend(
+                String categoryName,
+                long overAmountWon,
+                long thisWeekWon,
+                CauseSignals causeSignals,
+                int thisWeekCount,
+                Map<String, Integer> merchantCounts,
+                long usualMonthlyWon,
+                long largestSingleWon,
+                String largestSingleLabel) {
+            this(
+                    categoryName,
+                    overAmountWon,
+                    thisWeekWon,
+                    causeSignals,
+                    thisWeekCount,
+                    merchantCounts,
+                    usualMonthlyWon,
+                    largestSingleWon,
+                    largestSingleLabel,
+                    null,
+                    false);
+        }
 
         /** 큰 한 건 없이 만드는 형식. */
         public CategoryOverspend(

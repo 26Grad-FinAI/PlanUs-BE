@@ -27,45 +27,49 @@ public class AnthropicLlmClient implements LlmClient {
     private static final Logger log = LoggerFactory.getLogger(AnthropicLlmClient.class);
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
 
-    private RestClient client;
-    private LlmCallGuard guard;
+    private volatile RestClient client;
+    private volatile LlmCallGuard guard;
 
     @Value("${planus.ai.llm.base-url:https://api.anthropic.com}")
-    private String baseUrl;
+    private String baseUrl = "https://api.anthropic.com";
 
     /** 응답 한 번을 기다리는 읽기 타임아웃. */
     @Value("${planus.ai.llm.read-timeout-seconds:30}")
-    private long readTimeoutSeconds;
+    private long readTimeoutSeconds = 30;
 
     /** 호출 하나(재시도 포함)의 전체 시간 상한. 읽기 타임아웃이 걸리지 않는 정지까지 잡는다 (#124). */
     @Value("${planus.ai.llm.total-timeout-seconds:60}")
-    private long totalTimeoutSeconds;
+    private long totalTimeoutSeconds = 60;
 
     /** 일시 장애(429·529·5xx·연결 실패) 재시도 횟수. 0이면 재시도하지 않는다. */
     @Value("${planus.ai.llm.max-retries:2}")
-    private int maxRetries;
+    private int maxRetries = 2;
 
     @Value("${planus.ai.llm.retry-backoff-millis:1000}")
-    private long retryBackoffMillis;
+    private long retryBackoffMillis = 1000;
 
     /** 연속 실패가 이 횟수에 이르면 서킷을 연다. 영구 장애(크레딧·키 오류)는 1회로 바로 연다. */
     @Value("${planus.ai.llm.circuit-open-after:5}")
-    private int circuitOpenAfter;
+    private int circuitOpenAfter = 5;
 
     @Value("${planus.ai.llm.circuit-open-seconds:300}")
-    private long circuitOpenSeconds;
+    private long circuitOpenSeconds = 300;
 
     @Value("${planus.ai.llm.api-key:}")
     private String apiKey;
 
     @Value("${planus.ai.llm.model:claude-sonnet-4-5}")
-    private String model;
+    private String model = "claude-sonnet-4-5";
 
     @Value("${planus.ai.llm.max-tokens:600}")
-    private int maxTokens;
+    private int maxTokens = 600;
 
-    @PostConstruct
-    void init() {
+    /**
+     * HTTP 클라이언트와 장애 보호를 만든다. 스프링 밖에서 직접 만든 인스턴스(측정 하네스 등)도 첫 호출 때 스스로 만들 수 있게 따로 뺐다 — 그렇지 않으면
+     * {@code guard}가 null이라 모든 호출이 실패해 템플릿 폴백이 된다 (#162 측정 중 발견).
+     */
+    private synchronized void build() {
+        if (guard != null) return;
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
         factory.setReadTimeout(Duration.ofSeconds(readTimeoutSeconds));
@@ -76,6 +80,11 @@ public class AnthropicLlmClient implements LlmClient {
                 Duration.ofSeconds(totalTimeoutSeconds),
                 circuitOpenAfter,
                 Duration.ofSeconds(circuitOpenSeconds)));
+    }
+
+    @PostConstruct
+    void init() {
+        build();
         if (apiKey == null || apiKey.isBlank()) {
             String envKey = System.getenv("ANTHROPIC_API_KEY");
             if (envKey != null && !envKey.isBlank()) {
@@ -92,6 +101,7 @@ public class AnthropicLlmClient implements LlmClient {
     /** 마지막 조회 이후의 호출 통계(성공·원인별 실패·평균 지연)를 가져가고 0으로 되돌린다. 배치 종료 로그용 (#124). */
     @Override
     public LlmCallGuard.Stats snapshotStats() {
+        if (guard == null) build();
         return guard.snapshotAndReset();
     }
 
@@ -106,6 +116,7 @@ public class AnthropicLlmClient implements LlmClient {
     @Override
     public String complete(String systemPrompt, String userPrompt) {
         if (apiKey == null || apiKey.isBlank()) throw new IllegalStateException("planus.ai.llm.api-key 미설정");
+        if (guard == null) build();
         Map<String, Object> body = Map.of(
                 "model", model,
                 "max_tokens", maxTokens,
