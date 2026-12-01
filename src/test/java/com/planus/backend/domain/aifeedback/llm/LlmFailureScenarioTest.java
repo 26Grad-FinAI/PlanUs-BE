@@ -191,6 +191,49 @@ class LlmFailureScenarioTest {
     }
 
     @Test
+    @DisplayName("모델 종료(404): 호출은 전부 폴백이고, 배치 종료 점검이 사유와 함께 경고한다 (#166)")
+    void modelRetired_alertsWithCause() throws Exception {
+        serve(n -> 404);
+        AnthropicLlmClient c = client(true, 5, 10);
+        runBatch(c);
+
+        LlmCallGuard.Stats st = c.snapshotStats();
+        assertThat(st.callsOk()).isZero();
+        assertThat(st.callsFailed()).as("서킷이 열려 건너뛴 호출도 폴백으로 센다").isEqualTo(USERS);
+        var alert = LlmBatchHealth.assess(LlmBatchHealth.of(st));
+        assertThat(alert).isPresent();
+        assertThat(alert.get()).contains("영구 장애").contains("fail");
+    }
+
+    @Test
+    @DisplayName("재시도 끝에 성공한 호출은 폴백으로 세지 않아 경고가 나지 않는다 (#166)")
+    void retriedSuccess_noAlert() throws Exception {
+        serve(n -> n <= 2 ? 529 : 200);
+        AnthropicLlmClient c = client(true, 5, 10);
+        runBatch(c);
+
+        LlmCallGuard.Stats st = c.snapshotStats();
+        assertThat(st.transientFail()).as("시도 단위로는 실패가 2번").isEqualTo(2);
+        assertThat(st.callsFailed()).as("호출 단위로는 실패가 없다").isZero();
+        assertThat(LlmBatchHealth.assess(LlmBatchHealth.of(st))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("영구 장애 사유는 배치가 바뀌어(스냅샷 뒤에도) 서킷이 열려 있는 동안 남는다 (#166)")
+    void permanentCauseSurvivesSnapshot() throws Exception {
+        serve(n -> n == 1 ? 404 : 200);
+        AnthropicLlmClient c = client(true, 5, 10);
+        c.snapshotStats();
+        try {
+            c.complete("s", "u");
+        } catch (Exception expected) {
+            // 첫 호출 404 → 서킷 열림
+        }
+        assertThat(c.snapshotStats().lastPermanentCause()).isNotNull();
+        assertThat(c.snapshotStats().lastPermanentCause()).isNotNull();
+    }
+
+    @Test
     @DisplayName("스프링 밖에서 만들어 init()을 부르지 않은 클라이언트도 첫 호출에서 스스로 초기화된다 — 측정 하네스가 이 방식 (#162)")
     void usableWithoutInit() throws Exception {
         serve(n -> 200);

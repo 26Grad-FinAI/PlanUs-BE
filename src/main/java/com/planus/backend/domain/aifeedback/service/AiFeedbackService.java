@@ -157,6 +157,11 @@ public class AiFeedbackService {
     /** {@link #computeActionsAsOf} 결과: 그날 기준 절약 액션과 저축 목표까지 부족액(없으면 0). */
     public record SavingsActionsAsOf(List<ActionPlan> actions, long savingsGapWon) {}
 
+    /** 마지막 조회 이후의 Spring AI 행동 강화 호출 결과를 가져간다. 배치 종료 감시용 (#166). */
+    public ActionEnricher.EnrichStats snapshotEnrichStats() {
+        return actionEnricher.snapshotStats();
+    }
+
     /**
      * 기준일 하루의 절약 액션을 다시 계산한다 (#127). 절약 시뮬레이션이 피드백 시점이 아니라 오늘 기준으로 보여주려고 쓴다.
      *

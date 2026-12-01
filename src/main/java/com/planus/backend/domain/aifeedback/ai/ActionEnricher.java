@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -79,6 +80,18 @@ public class ActionEnricher {
             반드시 JSON 배열로 응답하세요. categoryId, reductionWon, dominantFactor, feasibilityScore는 입력값을 그대로 사용하세요.
             """;
 
+    /** 한 배치 동안의 Spring AI 호출 결과. 폴백 비율 감시용이다 (#166). */
+    public record EnrichStats(long ok, long failed, String lastPermanentCause) {}
+
+    private final AtomicLong enrichOk = new AtomicLong();
+    private final AtomicLong enrichFailed = new AtomicLong();
+    private volatile String lastPermanentCause;
+
+    /** 마지막 조회 이후의 호출 결과를 가져가고 0으로 되돌린다. 영구 장애 사유는 성공이 나올 때까지 남는다. */
+    public EnrichStats snapshotStats() {
+        return new EnrichStats(enrichOk.getAndSet(0), enrichFailed.getAndSet(0), lastPermanentCause);
+    }
+
     @Nullable
     private final ChatClient chatClient;
 
@@ -105,14 +118,29 @@ public class ActionEnricher {
             return toBasicEnriched(actions);
         }
         String userPrompt = buildUserPrompt(userId, asOf, actions);
-        List<EnrichedAction> llm = chatClient
-                .prompt()
-                .system(SYSTEM_PROMPT)
-                .user(userPrompt)
-                .tools(tools)
-                .toolContext(Map.of("userId", userId, SavingsAnalysisTools.AS_OF, asOf))
-                .call()
-                .entity(new ParameterizedTypeReference<List<EnrichedAction>>() {});
+        List<EnrichedAction> llm;
+        try {
+            llm = chatClient
+                    .prompt()
+                    .system(SYSTEM_PROMPT)
+                    .user(userPrompt)
+                    .tools(tools)
+                    .toolContext(Map.of("userId", userId, SavingsAnalysisTools.AS_OF, asOf))
+                    .call()
+                    .entity(new ParameterizedTypeReference<List<EnrichedAction>>() {});
+        } catch (RuntimeException e) {
+            enrichFailed.incrementAndGet();
+            // 429·5xx를 재시도하다 실패한 것이 아니라 바로 거절된 오류(모델 종료·크레딧·키)만 영구 장애로 기록한다
+            if (e instanceof org.springframework.ai.retry.NonTransientAiException) {
+                String m = e.getMessage() == null
+                        ? "사유 없음"
+                        : e.getMessage().replaceAll("\\s+", " ").strip();
+                lastPermanentCause = m.length() <= 200 ? m : m.substring(0, 200) + "…";
+            }
+            throw e;
+        }
+        enrichOk.incrementAndGet();
+        lastPermanentCause = null;
         return mergeBehavior(actions, llm);
     }
 
