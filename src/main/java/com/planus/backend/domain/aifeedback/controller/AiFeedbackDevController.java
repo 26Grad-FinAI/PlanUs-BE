@@ -1,5 +1,6 @@
 package com.planus.backend.domain.aifeedback.controller;
 
+import com.planus.backend.domain.aifeedback.batch.WeeklyFeedbackScheduler;
 import com.planus.backend.domain.aifeedback.service.AiFeedbackService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -12,10 +13,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 개발·검증용 내부 엔드포인트. dev/local 프로필에서만 활성화.
@@ -29,12 +33,42 @@ public class AiFeedbackDevController {
     private static final Logger log = LoggerFactory.getLogger(AiFeedbackDevController.class);
 
     private final AiFeedbackService feedbackService;
+    private final WeeklyFeedbackScheduler weeklyScheduler;
 
     /**
      * @param feedbackService 주간 피드백 생성 서비스
+     * @param weeklyScheduler 주간 배치 (전체 사용자 대상 수동 실행용)
      */
-    public AiFeedbackDevController(AiFeedbackService feedbackService) {
+    public AiFeedbackDevController(AiFeedbackService feedbackService, WeeklyFeedbackScheduler weeklyScheduler) {
         this.feedbackService = feedbackService;
+        this.weeklyScheduler = weeklyScheduler;
+    }
+
+    @Operation(
+            summary = "주간 배치 수동 실행 (전체 사용자)",
+            description =
+                    """
+                    정기 주간 배치와 같은 경로로 전체 사용자를 돌려, 배치 종료 시 LLM 호출 점검(`AI-01 LLM 호출 …`, `LLM 이상 감지`)이 로그에 남게 한다.
+
+                    **응답:** 시작만 알리고 바로 돌아온다. 결과는 서버 로그의 `AI-01 주간 완료`·`AI-01 LLM 호출` 줄에서 본다.
+                    **비용 주의:** force=true면 전체 사용자의 같은 주 피드백을 LLM으로 다시 만든다(사용자 수만큼 API 비용). 기본 false는 이미 있는 주는 LLM을 부르지 않는다.
+                    **주의사항:** weekEnd는 일요일이어야 한다(아니면 400). 정기 배치를 포함해 이미 실행 중이면 거절한다. dev/local 프로필에서만 활성화된다.""")
+    @PostMapping("/run-weekly-batch")
+    public Map<String, Object> runWeeklyBatch(
+            @Parameter(description = "주간 종료일(일요일)", example = "2026-11-29")
+                    @RequestParam
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate weekEnd,
+            @Parameter(description = "true면 같은 주 피드백이 있어도 다시 생성해 덮어씀 (기본 false)", example = "false")
+                    @RequestParam(defaultValue = "false")
+                    boolean force) {
+        if (weekEnd.getDayOfWeek() != java.time.DayOfWeek.SUNDAY) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "weekEnd는 일요일이어야 합니다: " + weekEnd);
+        }
+        if (!weeklyScheduler.startWeeklyAsync(weekEnd, force)) {
+            return Map.of("started", false, "reason", "이미 실행 중입니다.");
+        }
+        return Map.of("started", true, "weekEnd", weekEnd.toString(), "force", force);
     }
 
     @Operation(
