@@ -72,6 +72,26 @@ public class AiFeedbackDevController {
     }
 
     @Operation(
+            summary = "마지막 배치의 LLM 점검 결과",
+            description =
+                    """
+                    마지막으로 끝난 배치(주간·월말)의 LLM 호출 요약과 이상 감지 문구를 돌려준다. 서버 로그에 접근하지 못할 때 확인용이다.
+                    alerts가 비어 있으면 이상 없음. 서버를 재시작하면 사라지며, 그 사이 배치가 없었으면 ran=false.""")
+    @GetMapping("/last-batch-health")
+    public Map<String, Object> lastBatchHealth() {
+        var last = com.planus.backend.domain.aifeedback.llm.LlmBatchHealth.last();
+        if (last == null) {
+            return Map.of("ran", false);
+        }
+        return Map.of(
+                "ran", true,
+                "batch", last.batch(),
+                "finishedAt", last.finishedAt().toString(),
+                "summary", last.summary(),
+                "alerts", last.alerts());
+    }
+
+    @Operation(
             summary = "주간 피드백 수동 실행",
             description =
                     """

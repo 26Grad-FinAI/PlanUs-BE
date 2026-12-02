@@ -1,6 +1,9 @@
 package com.planus.backend.domain.aifeedback.llm;
 
 import com.planus.backend.domain.aifeedback.ai.ActionEnricher;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 
@@ -62,12 +65,26 @@ public final class LlmBatchHealth {
         return Optional.empty();
     }
 
+    /** 마지막 배치의 점검 결과. 로그에 접근하지 못해도 API로 확인하려고 메모리에 보관한다(재시작하면 사라짐). */
+    public record Last(String batch, Instant finishedAt, String summary, List<String> alerts) {}
+
+    private static volatile Last last;
+
+    /** 마지막으로 끝난 배치의 점검 결과, 아직 없으면 null. */
+    public static Last last() {
+        return last;
+    }
+
     /** 배치 종료 로그. 통계 요약은 {@code INFO}, 문제는 {@code ERROR}. */
     public static void report(Logger log, String batch, LlmCallGuard.Stats llm, ActionEnricher.EnrichStats enrich) {
-        log.info("{} {}", batch, llm.summary());
-        assess(of(llm)).ifPresent(m -> log.error("{} LLM 이상 감지 — {}", batch, m));
+        String summary = llm.summary();
+        log.info("{} {}", batch, summary);
+        List<String> alerts = new ArrayList<>();
+        assess(of(llm)).ifPresent(alerts::add);
         if (enrich != null) {
-            assess(of(enrich)).ifPresent(m -> log.error("{} LLM 이상 감지 — {}", batch, m));
+            assess(of(enrich)).ifPresent(alerts::add);
         }
+        alerts.forEach(m -> log.error("{} LLM 이상 감지 — {}", batch, m));
+        last = new Last(batch, Instant.now(), summary, List.copyOf(alerts));
     }
 }
