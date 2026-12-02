@@ -1,5 +1,6 @@
 package com.planus.backend.domain.aifeedback.batch;
 
+import com.planus.backend.domain.aifeedback.llm.LlmBatchHealth;
 import com.planus.backend.domain.aifeedback.llm.LlmClient;
 import com.planus.backend.domain.aifeedback.service.AiFeedbackService;
 import com.planus.backend.domain.user.repository.UserAccountRepository;
@@ -49,7 +50,11 @@ public class WeeklyFeedbackScheduler {
         log.info("AI-01 주간 시작 weekEnd={} 대상={}명", weekEnd, userIds.size());
 
         LlmClient llmClient = llm.getIfAvailable();
-        if (llmClient != null) llmClient.snapshotStats(); // 이전 호출분을 비우고 이 배치만 센다
+        if (llmClient != null) {
+            // 이전 호출분을 비우고 이 배치만 센다
+            llmClient.snapshotStats();
+            service.snapshotEnrichStats();
+        }
         int ok = 0, skipped = 0, fail = 0;
         for (Long userId : userIds) {
             try {
@@ -65,6 +70,7 @@ public class WeeklyFeedbackScheduler {
             }
         }
         log.info("AI-01 주간 완료 weekEnd={} 성공={} 스킵={} 실패={}", weekEnd, ok, skipped, fail);
-        if (llmClient != null) log.info("AI-01 {}", llmClient.snapshotStats().summary());
+        if (llmClient != null)
+            LlmBatchHealth.report(log, "AI-01", llmClient.snapshotStats(), service.snapshotEnrichStats());
     }
 }

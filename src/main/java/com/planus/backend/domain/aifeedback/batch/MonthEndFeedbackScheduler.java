@@ -1,5 +1,6 @@
 package com.planus.backend.domain.aifeedback.batch;
 
+import com.planus.backend.domain.aifeedback.llm.LlmBatchHealth;
 import com.planus.backend.domain.aifeedback.llm.LlmClient;
 import com.planus.backend.domain.aifeedback.service.AiFeedbackService;
 import com.planus.backend.domain.user.repository.UserAccountRepository;
@@ -58,6 +59,6 @@ public class MonthEndFeedbackScheduler {
             }
         }
         log.info("AI 월말결산 완료 month={} 성공={} 스킵={} 실패={}", prevMonth, ok, skipped, fail);
-        if (llmClient != null) log.info("AI 월말결산 {}", llmClient.snapshotStats().summary());
+        if (llmClient != null) LlmBatchHealth.report(log, "AI 월말결산", llmClient.snapshotStats(), null);
     }
 }

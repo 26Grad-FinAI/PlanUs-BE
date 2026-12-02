@@ -78,7 +78,21 @@ public class LlmCallGuard {
             long permanentFail,
             long timeout,
             long circuitSkipped,
-            long totalLatencyMs) {
+            long totalLatencyMs,
+            long callsOk,
+            long callsFailed,
+            String lastPermanentCause) {
+
+        public Stats(
+                long success,
+                long transientFail,
+                long permanentFail,
+                long timeout,
+                long circuitSkipped,
+                long totalLatencyMs) {
+            this(success, transientFail, permanentFail, timeout, circuitSkipped, totalLatencyMs, 0, 0, null);
+        }
+
         public long attempts() {
             return success + transientFail + permanentFail + timeout;
         }
@@ -109,6 +123,14 @@ public class LlmCallGuard {
     private final AtomicLong timeout = new AtomicLong();
     private final AtomicLong circuitSkipped = new AtomicLong();
     private final AtomicLong latencyMs = new AtomicLong();
+
+    /** 재시도를 합쳐 호출 하나를 한 번으로 센 결과. 시도 단위인 위 값들과 달리 "사용자에게 LLM 문장이 갔는가"의 비율을 낸다 (#166). */
+    private final AtomicLong callsOk = new AtomicLong();
+
+    private final AtomicLong callsFailed = new AtomicLong();
+
+    /** 마지막 영구 장애(404·크레딧·키 오류)의 사유. 성공 호출이 나오면 지운다. 배치가 바뀌어도 서킷이 열려 있는 동안은 남는다. */
+    private volatile String lastPermanentCause;
 
     public LlmCallGuard(Settings settings) {
         this(settings, System::currentTimeMillis);
@@ -142,6 +164,8 @@ public class LlmCallGuard {
             try {
                 T result = future.get(remaining, TimeUnit.MILLISECONDS);
                 record(Kind.TRANSIENT, callStart, true);
+                callsOk.incrementAndGet();
+                lastPermanentCause = null;
                 consecutiveFailures.set(0);
                 openUntil.set(0);
                 probeInFlightUntil.set(0);
@@ -149,11 +173,13 @@ public class LlmCallGuard {
             } catch (TimeoutException e) {
                 future.cancel(true);
                 record(Kind.TIMEOUT, callStart, false);
+                callsFailed.incrementAndGet();
                 tripIfNeeded(Kind.TIMEOUT, probe);
                 throw new LlmUnavailableException(Kind.TIMEOUT, "LLM 호출 전체 시간 초과", e);
             } catch (InterruptedException e) {
                 future.cancel(true);
                 Thread.currentThread().interrupt();
+                callsFailed.incrementAndGet();
                 throw new LlmUnavailableException(Kind.TRANSIENT, "LLM 호출 중단", e);
             } catch (ExecutionException e) {
                 Throwable cause = e.getCause() != null ? e.getCause() : e;
@@ -161,6 +187,8 @@ public class LlmCallGuard {
                 record(kind, callStart, false);
                 last = cause;
                 if (kind == Kind.PERMANENT) {
+                    callsFailed.incrementAndGet();
+                    lastPermanentCause = abbreviate(cause.getMessage());
                     tripIfNeeded(kind, probe);
                     throw new LlmUnavailableException(kind, "LLM 영구 장애: " + cause.getMessage(), cause);
                 }
@@ -177,6 +205,7 @@ public class LlmCallGuard {
                 }
             }
         }
+        callsFailed.incrementAndGet();
         tripIfNeeded(Kind.TRANSIENT, probe);
         throw new LlmUnavailableException(
                 Kind.TRANSIENT, "LLM 호출 실패" + (last != null ? ": " + last.getMessage() : ""), last);
@@ -188,6 +217,7 @@ public class LlmCallGuard {
         if (until == 0) return false;
         if (now < until) {
             circuitSkipped.incrementAndGet();
+            callsFailed.incrementAndGet();
             throw new LlmUnavailableException(Kind.CIRCUIT_OPEN, "LLM 서킷 열림 — 호출 생략", null);
         }
         // 반열림: 시험 호출 하나만 통과, 그 사이 다른 호출은 계속 거절한다
@@ -195,6 +225,7 @@ public class LlmCallGuard {
         long prev = probeInFlightUntil.get();
         if (prev > now || !probeInFlightUntil.compareAndSet(prev, probeUntil)) {
             circuitSkipped.incrementAndGet();
+            callsFailed.incrementAndGet();
             throw new LlmUnavailableException(Kind.CIRCUIT_OPEN, "LLM 서킷 시험 호출 진행 중 — 호출 생략", null);
         }
         return true;
@@ -223,6 +254,12 @@ public class LlmCallGuard {
         else transientFail.incrementAndGet();
     }
 
+    private static String abbreviate(String message) {
+        if (message == null) return "사유 없음";
+        String m = message.replaceAll("\\s+", " ").strip();
+        return m.length() <= 200 ? m : m.substring(0, 200) + "…";
+    }
+
     private static void sleep(long ms) {
         try {
             Thread.sleep(ms);
@@ -239,6 +276,9 @@ public class LlmCallGuard {
                 permanentFail.getAndSet(0),
                 timeout.getAndSet(0),
                 circuitSkipped.getAndSet(0),
-                latencyMs.getAndSet(0));
+                latencyMs.getAndSet(0),
+                callsOk.getAndSet(0),
+                callsFailed.getAndSet(0),
+                lastPermanentCause);
     }
 }
