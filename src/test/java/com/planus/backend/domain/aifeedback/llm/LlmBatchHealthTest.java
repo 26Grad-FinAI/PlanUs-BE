@@ -59,4 +59,16 @@ class LlmBatchHealthTest {
         assertThat(LlmBatchHealth.assess(LlmBatchHealth.of(new ActionEnricher.EnrichStats(9, 1, null))))
                 .isEmpty();
     }
+
+    @Test
+    @DisplayName("report는 마지막 점검 결과를 보관한다 — 영구 장애면 alerts에 사유가 담긴다")
+    void reportKeepsLast() {
+        var log = org.slf4j.LoggerFactory.getLogger(LlmBatchHealthTest.class);
+        LlmBatchHealth.report(log, "T", new LlmCallGuard.Stats(5, 0, 0, 0, 0, 0, 5, 0, null), null);
+        assertThat(LlmBatchHealth.last().alerts()).isEmpty();
+
+        LlmBatchHealth.report(log, "T", new LlmCallGuard.Stats(0, 0, 1, 0, 0, 0, 0, 4, "HTTP 404 not found"), null);
+        assertThat(LlmBatchHealth.last().alerts()).hasSize(1);
+        assertThat(LlmBatchHealth.last().alerts().get(0)).contains("404");
+    }
 }
