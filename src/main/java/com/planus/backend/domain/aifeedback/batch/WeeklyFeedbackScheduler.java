@@ -9,6 +9,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,9 @@ public class WeeklyFeedbackScheduler {
     private final AiFeedbackService service;
     private final Clock clock;
     private final ObjectProvider<LlmClient> llm;
+
+    /** 정기 실행과 수동 실행이 겹치지 않게 한다. 겹치면 호출 비용이 두 배가 되고 LLM 통계가 섞인다. */
+    private final AtomicBoolean running = new AtomicBoolean();
 
     /**
      * @param userRepo 사용자 ID 조회 리포지토리
@@ -49,11 +53,45 @@ public class WeeklyFeedbackScheduler {
     }
 
     /**
-     * 주 종료일을 정해 같은 배치를 돌린다. 개발 환경에서 정기 배치를 기다리지 않고 종료 점검을 확인하려는 용도다 (#166).
+     * 주 종료일을 정해 같은 배치를 돌린다. 이미 실행 중이면 시작하지 않고 false를 돌려준다.
      *
      * @param force true면 같은 주 피드백이 있어도 LLM으로 다시 만들어 덮어쓴다
      */
-    public void runWeekly(LocalDate weekEnd, boolean force) {
+    public boolean runWeekly(LocalDate weekEnd, boolean force) {
+        if (!running.compareAndSet(false, true)) {
+            log.warn("AI-01 주간 배치가 이미 실행 중이라 건너뜀 weekEnd={}", weekEnd);
+            return false;
+        }
+        try {
+            doRun(weekEnd, force);
+            return true;
+        } finally {
+            running.set(false);
+        }
+    }
+
+    /**
+     * {@link #runWeekly(LocalDate, boolean)}을 별도 스레드에서 시작한다. 개발 환경에서 정기 배치를 기다리지 않고 종료 점검을 확인하려는 용도다 (#166).
+     *
+     * @return 시작했으면 true, 이미 실행 중이면 false
+     */
+    public boolean startWeeklyAsync(LocalDate weekEnd, boolean force) {
+        if (!running.compareAndSet(false, true)) {
+            return false;
+        }
+        Thread.ofVirtual().start(() -> {
+            try {
+                doRun(weekEnd, force);
+            } catch (Exception e) {
+                log.error("주간 배치 수동 실행 실패 — weekEnd={}, force={}", weekEnd, force, e);
+            } finally {
+                running.set(false);
+            }
+        });
+        return true;
+    }
+
+    private void doRun(LocalDate weekEnd, boolean force) {
         List<Long> userIds = userRepo.findAllIds();
         log.info("AI-01 주간 시작 weekEnd={} 대상={}명", weekEnd, userIds.size());
 

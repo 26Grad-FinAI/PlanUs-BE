@@ -13,10 +13,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 개발·검증용 내부 엔드포인트. dev/local 프로필에서만 활성화.
@@ -31,8 +34,6 @@ public class AiFeedbackDevController {
 
     private final AiFeedbackService feedbackService;
     private final WeeklyFeedbackScheduler weeklyScheduler;
-    private final java.util.concurrent.atomic.AtomicBoolean batchRunning =
-            new java.util.concurrent.atomic.AtomicBoolean();
 
     /**
      * @param feedbackService 주간 피드백 생성 서비스
@@ -51,8 +52,8 @@ public class AiFeedbackDevController {
 
                     **응답:** 시작만 알리고 바로 돌아온다. 결과는 서버 로그의 `AI-01 주간 완료`·`AI-01 LLM 호출` 줄에서 본다.
                     **비용 주의:** force=true면 전체 사용자의 같은 주 피드백을 LLM으로 다시 만든다(사용자 수만큼 API 비용). 기본 false는 이미 있는 주는 LLM을 부르지 않는다.
-                    **주의사항:** 이미 실행 중이면 거절한다. dev/local 프로필에서만 활성화된다.""")
-    @GetMapping("/run-weekly-batch")
+                    **주의사항:** weekEnd는 일요일이어야 한다(아니면 400). 정기 배치를 포함해 이미 실행 중이면 거절한다. dev/local 프로필에서만 활성화된다.""")
+    @PostMapping("/run-weekly-batch")
     public Map<String, Object> runWeeklyBatch(
             @Parameter(description = "주간 종료일(일요일)", example = "2026-11-29")
                     @RequestParam
@@ -61,18 +62,12 @@ public class AiFeedbackDevController {
             @Parameter(description = "true면 같은 주 피드백이 있어도 다시 생성해 덮어씀 (기본 false)", example = "false")
                     @RequestParam(defaultValue = "false")
                     boolean force) {
-        if (!batchRunning.compareAndSet(false, true)) {
+        if (weekEnd.getDayOfWeek() != java.time.DayOfWeek.SUNDAY) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "weekEnd는 일요일이어야 합니다: " + weekEnd);
+        }
+        if (!weeklyScheduler.startWeeklyAsync(weekEnd, force)) {
             return Map.of("started", false, "reason", "이미 실행 중입니다.");
         }
-        Thread.ofVirtual().start(() -> {
-            try {
-                weeklyScheduler.runWeekly(weekEnd, force);
-            } catch (Exception e) {
-                log.error("주간 배치 수동 실행 실패 — weekEnd={}, force={}", weekEnd, force, e);
-            } finally {
-                batchRunning.set(false);
-            }
-        });
         return Map.of("started", true, "weekEnd", weekEnd.toString(), "force", force);
     }
 
