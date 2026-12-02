@@ -45,7 +45,15 @@ public class WeeklyFeedbackScheduler {
     @Scheduled(cron = "${planus.ai.weekly-cron:0 0 9 * * MON}")
     @SchedulerLock(name = "weeklyFeedback", lockAtMostFor = "3h", lockAtLeastFor = "1h")
     public void runWeekly() {
-        LocalDate weekEnd = LocalDate.now(clock).with(TemporalAdjusters.previous(DayOfWeek.SUNDAY));
+        runWeekly(LocalDate.now(clock).with(TemporalAdjusters.previous(DayOfWeek.SUNDAY)), false);
+    }
+
+    /**
+     * 주 종료일을 정해 같은 배치를 돌린다. 개발 환경에서 정기 배치를 기다리지 않고 종료 점검을 확인하려는 용도다 (#166).
+     *
+     * @param force true면 같은 주 피드백이 있어도 LLM으로 다시 만들어 덮어쓴다
+     */
+    public void runWeekly(LocalDate weekEnd, boolean force) {
         List<Long> userIds = userRepo.findAllIds();
         log.info("AI-01 주간 시작 weekEnd={} 대상={}명", weekEnd, userIds.size());
 
@@ -58,7 +66,7 @@ public class WeeklyFeedbackScheduler {
         int ok = 0, skipped = 0, fail = 0;
         for (Long userId : userIds) {
             try {
-                if (service.generateWeekly(userId, weekEnd).isPresent()) {
+                if (service.generateWeekly(userId, weekEnd, force).isPresent()) {
                     ok++;
                 } else {
                     skipped++;

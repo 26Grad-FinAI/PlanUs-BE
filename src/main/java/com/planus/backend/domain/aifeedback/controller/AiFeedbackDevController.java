@@ -1,5 +1,6 @@
 package com.planus.backend.domain.aifeedback.controller;
 
+import com.planus.backend.domain.aifeedback.batch.WeeklyFeedbackScheduler;
 import com.planus.backend.domain.aifeedback.service.AiFeedbackService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -29,12 +30,50 @@ public class AiFeedbackDevController {
     private static final Logger log = LoggerFactory.getLogger(AiFeedbackDevController.class);
 
     private final AiFeedbackService feedbackService;
+    private final WeeklyFeedbackScheduler weeklyScheduler;
+    private final java.util.concurrent.atomic.AtomicBoolean batchRunning =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     /**
      * @param feedbackService 주간 피드백 생성 서비스
+     * @param weeklyScheduler 주간 배치 (전체 사용자 대상 수동 실행용)
      */
-    public AiFeedbackDevController(AiFeedbackService feedbackService) {
+    public AiFeedbackDevController(AiFeedbackService feedbackService, WeeklyFeedbackScheduler weeklyScheduler) {
         this.feedbackService = feedbackService;
+        this.weeklyScheduler = weeklyScheduler;
+    }
+
+    @Operation(
+            summary = "주간 배치 수동 실행 (전체 사용자)",
+            description =
+                    """
+                    정기 주간 배치와 같은 경로로 전체 사용자를 돌려, 배치 종료 시 LLM 호출 점검(`AI-01 LLM 호출 …`, `LLM 이상 감지`)이 로그에 남게 한다.
+
+                    **응답:** 시작만 알리고 바로 돌아온다. 결과는 서버 로그의 `AI-01 주간 완료`·`AI-01 LLM 호출` 줄에서 본다.
+                    **비용 주의:** force=true면 전체 사용자의 같은 주 피드백을 LLM으로 다시 만든다(사용자 수만큼 API 비용). 기본 false는 이미 있는 주는 LLM을 부르지 않는다.
+                    **주의사항:** 이미 실행 중이면 거절한다. dev/local 프로필에서만 활성화된다.""")
+    @GetMapping("/run-weekly-batch")
+    public Map<String, Object> runWeeklyBatch(
+            @Parameter(description = "주간 종료일(일요일)", example = "2026-11-29")
+                    @RequestParam
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate weekEnd,
+            @Parameter(description = "true면 같은 주 피드백이 있어도 다시 생성해 덮어씀 (기본 false)", example = "false")
+                    @RequestParam(defaultValue = "false")
+                    boolean force) {
+        if (!batchRunning.compareAndSet(false, true)) {
+            return Map.of("started", false, "reason", "이미 실행 중입니다.");
+        }
+        Thread.ofVirtual().start(() -> {
+            try {
+                weeklyScheduler.runWeekly(weekEnd, force);
+            } catch (Exception e) {
+                log.error("주간 배치 수동 실행 실패 — weekEnd={}, force={}", weekEnd, force, e);
+            } finally {
+                batchRunning.set(false);
+            }
+        });
+        return Map.of("started", true, "weekEnd", weekEnd.toString(), "force", force);
     }
 
     @Operation(
