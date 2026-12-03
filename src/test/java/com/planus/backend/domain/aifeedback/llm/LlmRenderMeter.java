@@ -45,25 +45,50 @@ public final class LlmRenderMeter {
     private final List<String> rejected = new ArrayList<>();
     /** 검증을 통과해 사용자에게 나간 LLM 응답. 검증기가 놓친 오류(누락)를 사람이 조사할 대상. */
     private final List<String> accepted = new ArrayList<>();
+    /** 구조화 출력 원문(JSON) — 주장 분석용 (#170). */
+    private final List<String> structured = new ArrayList<>();
     /** 컨텍스트별 프롬프트 (라벨 → 프롬프트). 응답의 숫자가 맞는지 사람이 대조할 근거. */
     private final Map<String, String> prompts = new LinkedHashMap<>();
 
     /** 실제 LLM 클라이언트를 감싸 호출을 기록하는 데코레이터를 반환한다. */
     public LlmClient wrap(LlmClient delegate) {
-        return (systemPrompt, userPrompt) -> {
-            if (currentPrompt == null) currentPrompt = userPrompt; // 재시도 프롬프트(거절 이유 포함)가 아닌 첫 프롬프트를 기록
-            long start = System.nanoTime();
-            try {
-                String out = delegate.complete(systemPrompt, userPrompt);
-                currentCalls.add(out);
-                return out;
-            } catch (RuntimeException e) {
-                currentErrors++;
-                throw e;
-            } finally {
-                callMillis.add((System.nanoTime() - start) / 1_000_000);
+        return new LlmClient() {
+            @Override
+            public String complete(String systemPrompt, String userPrompt) {
+                return record(userPrompt, () -> delegate.complete(systemPrompt, userPrompt));
+            }
+
+            /** 구조화 출력 호출도 같은 방식으로 기록한다 (#170). 기록되는 응답은 JSON 원문이다. */
+            @Override
+            public String completeStructured(
+                    String systemPrompt, String userPrompt, java.util.Map<String, Object> schema) {
+                String[] raw = {null};
+                record(userPrompt, () -> {
+                    raw[0] = delegate.completeStructured(systemPrompt, userPrompt, schema);
+                    structured.add(raw[0]);
+                    // 통과·폴백 판정은 사용자에게 보일 문장으로 한다. 형식이 깨진 응답은 빈 응답으로 센다
+                    return FeedbackClaims.parse(raw[0])
+                            .map(FeedbackClaims::text)
+                            .orElse("");
+                });
+                return raw[0];
             }
         };
+    }
+
+    private String record(String userPrompt, java.util.function.Supplier<String> call) {
+        if (currentPrompt == null) currentPrompt = userPrompt; // 재시도 프롬프트(거절 이유 포함)가 아닌 첫 프롬프트를 기록
+        long start = System.nanoTime();
+        try {
+            String out = call.get();
+            currentCalls.add(out);
+            return out;
+        } catch (RuntimeException e) {
+            currentErrors++;
+            throw e;
+        } finally {
+            callMillis.add((System.nanoTime() - start) / 1_000_000);
+        }
     }
 
     /** 프롬프트에 이 표시가 있으면 마지막 문장을 코드가 붙이는 렌더다 (FeedbackRenderer 프롬프트의 [절약 액션] 줄). */
@@ -228,6 +253,10 @@ public final class LlmRenderMeter {
         rejected.forEach(r -> System.out.println(r.replace("\n", " ⏎ ")));
         System.out.printf("%n--- 검증을 통과한 LLM 응답 %d건 (누락 조사 대상) ---%n", accepted.size());
         accepted.forEach(a -> System.out.println(a.replace("\n", " ⏎ ")));
+        if (!structured.isEmpty()) {
+            System.out.printf("%n--- 구조화 출력 원문 %d건 (#170 주장 분석용) ---%n", structured.size());
+            structured.forEach(j -> System.out.println("[JSON] " + j.replace('\n', ' ')));
+        }
         System.out.printf("%n--- 컨텍스트별 프롬프트 %d건 (응답 숫자 대조용) ---%n", prompts.size());
         prompts.forEach((label, prompt) -> System.out.printf("[%s]%n%s%n", label, prompt));
     }

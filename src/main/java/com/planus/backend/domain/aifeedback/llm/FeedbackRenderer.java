@@ -65,6 +65,17 @@ public class FeedbackRenderer {
 
     private final ObjectProvider<LlmClient> llm;
 
+    /**
+     * 구조화 출력으로 문장과 주장을 함께 받아 주장을 재료와 대조한다 (#170). 기본 꺼짐 — 측정으로 효과를 확인한 뒤 켠다.
+     */
+    @org.springframework.beans.factory.annotation.Value("${planus.ai.claims.enabled:false}")
+    private boolean claimsEnabled;
+
+    /** 측정 하네스용. */
+    public void setClaimsEnabled(boolean claimsEnabled) {
+        this.claimsEnabled = claimsEnabled;
+    }
+
     public FeedbackRenderer(ObjectProvider<LlmClient> llm) {
         this.llm = llm;
     }
@@ -183,14 +194,37 @@ public class FeedbackRenderer {
         String user = userPrompt(c);
         String lastReason = null;
         String onlyMissingTotal = null;
+        String lastDetail = null;
         for (int attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
-            String candidate = client.complete(system, lastReason == null ? user : user + retryHint(lastReason));
-            if (candidate == null || candidate.isBlank()) {
-                break;
+            String prompt = lastReason == null ? user : user + retryHint(lastReason, lastDetail);
+            String candidate;
+            String reason = null;
+            lastDetail = null;
+            if (claimsEnabled) {
+                // 문장과 주장을 함께 받아, 주장이 가리키는 대상의 값과 대조한다 (#170)
+                Optional<FeedbackClaims> parsed = FeedbackClaims.parse(
+                        client.completeStructured(system + FeedbackClaims.RULES, prompt, FeedbackClaims.schema()));
+                if (parsed.isEmpty()) {
+                    candidate = "";
+                    reason = "출력 형식";
+                } else {
+                    FeedbackClaims claims = codeActionMode(c) ? parsed.get().firstSentences(2) : parsed.get();
+                    candidate = claims.text();
+                    Optional<String> problem = ClaimVerifier.verify(claims, c, this);
+                    if (problem.isPresent()) {
+                        reason = "주장 근거";
+                        lastDetail = problem.get();
+                    }
+                }
+            } else {
+                candidate = client.complete(system, prompt);
+                if (candidate == null || candidate.isBlank()) {
+                    break;
+                }
+                // 절약 행동·효과 문장은 코드가 붙이므로 LLM 응답은 앞 두 문장만 쓴다 (#146)
+                if (codeActionMode(c)) candidate = leadSentences(candidate);
             }
-            // 절약 행동·효과 문장은 코드가 붙이므로 LLM 응답은 앞 두 문장만 쓴다 (#146)
-            if (codeActionMode(c)) candidate = leadSentences(candidate);
-            String reason = firstFailure(candidate, c);
+            if (reason == null) reason = firstFailure(candidate, c);
             if (reason == null) {
                 return withActionSentence(c, candidate);
             }
@@ -198,7 +232,12 @@ public class FeedbackRenderer {
             if (reason.equals("첫 문장 총지출") && firstFailure(candidate, c, false) == null) onlyMissingTotal = candidate;
             lastReason = reason;
             if (attempt < MAX_LLM_ATTEMPTS) {
-                log.warn("LLM {} 불일치 — 재시도 {}/{}", reason, attempt, MAX_LLM_ATTEMPTS - 1);
+                log.warn(
+                        "LLM {} 불일치 — 재시도 {}/{}{}",
+                        reason,
+                        attempt,
+                        MAX_LLM_ATTEMPTS - 1,
+                        lastDetail == null ? "" : " (" + lastDetail + ")");
             } else {
                 log.warn("LLM {} 불일치 — 템플릿 폴백 사용 ({}회 시도)", reason, MAX_LLM_ATTEMPTS);
             }
@@ -274,6 +313,13 @@ public class FeedbackRenderer {
      * 재시도 때 붙이는 거절 이유. 이유를 알려주지 않으면 같은 오류를 3번 반복해 템플릿 폴백된다 (#122 실험 9: 21주차 "104%까지 내려왔어요" ×3,
      * 28주차 "이번 주는 예산의 69%" ×3).
      */
+    static String retryHint(String reason, String detail) {
+        if (detail == null) return retryHint(reason);
+        return "\n\n[직전 답변이 거절된 이유: " + reason + " — " + detail + "]\n"
+                + "주장이 가리키는 대상과 값을 분석 재료와 맞추고, 문장의 금액·'가장 크다'·'N주 연속'은 모두 주장으로 적을 것."
+                + " 나머지 규칙은 그대로 지켜서 다시 작성해줘.";
+    }
+
     static String retryHint(String reason) {
         String fix =
                 switch (reason) {
@@ -298,6 +344,7 @@ public class FeedbackRenderer {
                     case "큰 부분" -> "'월말 초과의 큰 부분'은 [초과 예상 카테고리]의 '이번 달 큰 한 건' 금액에만 쓸 것. 이번 주 지출 합계를 쓰려면 '이번 주'라고 밝힐 것.";
                     case "평소 기준" -> "'평소'는 직전 4주 평균이다. 지난주와 비교한 금액에는 '지난주보다'라고 쓸 것.";
                     case "출력 형식" -> "마크다운 제목(#) 없이 문장만 쓰고, 단어 안에 영문·그리스 문자가 섞이지 않게 쓸 것.";
+                    case "주장 근거" -> "주장이 가리키는 대상과 값을 분석 재료와 맞출 것.";
                     default -> "분석 재료와 맞지 않는 부분을 고칠 것.";
                 };
         return "\n\n[직전 답변이 거절된 이유: " + reason + "]\n" + fix + " 나머지 규칙은 그대로 지켜서 다시 작성해줘.";
@@ -678,6 +725,11 @@ public class FeedbackRenderer {
     }
 
     /** 숫자 검증과 같은 반올림 기준으로 금액 언급이 원본 값의 표현인지. */
+    /** 금액 언급이 원본 값의 표현인지 — 주장 검증({@link ClaimVerifier})도 같은 기준을 쓴다. */
+    boolean moneyMatches(MoneyMention m, long original) {
+        return matches(m, original);
+    }
+
     private boolean matches(MoneyMention m, long original) {
         return m.manWonRange()
                 ? isInManWonRange(m.rangeFrom() > 0 ? m.rangeFrom() : m.value(), m.value(), original)

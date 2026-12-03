@@ -115,13 +115,34 @@ public class AnthropicLlmClient implements LlmClient {
      */
     @Override
     public String complete(String systemPrompt, String userPrompt) {
-        if (apiKey == null || apiKey.isBlank()) throw new IllegalStateException("planus.ai.llm.api-key 미설정");
-        if (guard == null) build();
-        Map<String, Object> body = Map.of(
+        return send(Map.of(
                 "model", model,
                 "max_tokens", maxTokens,
                 "system", systemPrompt,
-                "messages", List.of(Map.of("role", "user", "content", userPrompt)));
+                "messages", List.of(Map.of("role", "user", "content", userPrompt))));
+    }
+
+    /**
+     * 구조화 출력(JSON outputs)으로 호출한다 (#170). 응답은 스키마에 맞는 JSON 텍스트다. 주장 목록이 붙어 출력이 길어지므로 출력 상한을 두 배로 둔다.
+     */
+    @Override
+    public String completeStructured(String systemPrompt, String userPrompt, Map<String, Object> schema) {
+        return send(Map.of(
+                "model",
+                model,
+                "max_tokens",
+                maxTokens * 2,
+                "system",
+                systemPrompt,
+                "messages",
+                List.of(Map.of("role", "user", "content", userPrompt)),
+                "output_config",
+                Map.of("format", Map.of("type", "json_schema", "schema", schema))));
+    }
+
+    private String send(Map<String, Object> body) {
+        if (apiKey == null || apiKey.isBlank()) throw new IllegalStateException("planus.ai.llm.api-key 미설정");
+        if (guard == null) build();
         @SuppressWarnings("unchecked")
         Map<String, Object> resp = guard.call(() -> client.post()
                 .uri("/v1/messages")

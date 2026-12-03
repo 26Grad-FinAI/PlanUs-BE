@@ -143,7 +143,17 @@ class ProductionPathValidationTest {
             // 반복마다 새 저장소 — 프로필·피드백 이력이 1주차부터 다시 쌓인다
             Store store = new Store(expenses, budgets);
             LlmRenderMeter[] current = {weekly};
-            LlmClient routed = (system, user) -> current[0].wrap(raw).complete(system, user);
+            LlmClient routed = new LlmClient() {
+                @Override
+                public String complete(String system, String user) {
+                    return current[0].wrap(raw).complete(system, user);
+                }
+
+                @Override
+                public String completeStructured(String system, String user, Map<String, Object> schema) {
+                    return current[0].wrap(raw).completeStructured(system, user, schema);
+                }
+            };
             AiFeedbackService service = store.service(routed);
 
             for (int week = firstWeek(); ; week++) {
@@ -617,7 +627,7 @@ class ProductionPathValidationTest {
                     memoQueueRepo,
                     new AnomalyDetector(props),
                     new BudgetProjector(),
-                    new FeedbackRenderer(provider),
+                    renderer(provider),
                     new ActivityGuard(props),
                     new PacingComparator(),
                     new FeedbackTypeResolver(),
@@ -711,5 +721,12 @@ class ProductionPathValidationTest {
         var field = obj.getClass().getDeclaredField(fieldName);
         field.setAccessible(true);
         field.set(obj, value);
+    }
+
+    /** CLAIMS=1이면 주장 검증(#170)을 켠 렌더러로 측정한다. */
+    private static FeedbackRenderer renderer(ObjectProvider<LlmClient> provider) {
+        FeedbackRenderer r = new FeedbackRenderer(provider);
+        r.setClaimsEnabled("1".equals(System.getenv("CLAIMS")));
+        return r;
     }
 }
