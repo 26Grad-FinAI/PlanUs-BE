@@ -147,7 +147,9 @@ public class FeedbackRenderer {
         - [초과 카테고리]에 '평소(직전 3개월 월평균)보다'로 적힌 카테고리는 예산이 따로 없다. '예산을 넘겼다'고 쓰지 말고 '평소보다 많이(적게) 썼다'고 쓴다.
         - 카테고리의 '더 씀'·'덜 씀' 금액은 기준(예산·평소)과의 차이다. '기타에서 42만 원이 나갔다', '금액이 42만 원으로 가장 크다'처럼 그 카테고리에서 쓴 돈으로 쓰지 말고 '기타는 예산보다 42만 원 더 썼다'처럼 쓴다. 그 카테고리에서 쓴 돈을 말하려면 '실제 지출' 금액을 쓴다.
         - 초과 카테고리가 둘 이상이면 'X에서만'처럼 한 카테고리만 넘은 것처럼 쓰지 않는다.
-        - 초과에서 차지하는 비중은 재료의 '전체 초과의 N%'를 따른다. 41%를 '절반 가까이'처럼 부풀리지 않는다. 절약분을 초과가 '대부분 상쇄'했다처럼 어림하지 않는다.
+        - 초과에서 차지하는 비중은 재료의 '전체 초과의 N%'를 따른다. 비중이 적히지 않은 카테고리의 비중은 계산해서 쓰지 않는다. 41%를 '절반 가까이'처럼 부풀리지 않는다. 절약분을 초과가 '대부분 상쇄'했다처럼 어림하지 않는다.
+        - '본문에서 함께 언급'과 '가장 큼'으로 표시된 초과 카테고리는 모두 본문에서 말한다. 다음 달 행동은 '다음 달 행동은 이 카테고리로'라고 표시된 카테고리에 대해 쓴다. 한 번에 산 큰 지출이어도 그 카테고리의 다음 구매를 어떻게 할지로 제안한다.
+        - '예산 0원'으로 적힌 카테고리는 예산을 따로 잡지 않은 카테고리다. '예산 없이 N원을 썼다'처럼 쓴다.
         - 재료에 없는 과거 달과의 비교('이런 달은 흔치 않다', '지난달보다')는 쓰지 않는다.
         - 결산 재료에는 거래 건수와 개별 거래가 없다. '한 번에', '한꺼번에'처럼 몇 건이었는지 지어내지 않는다.
         - 다음 달 개선할 것을 1가지만 구체적으로 제안한다. 제안에는 금액(원)이나 절약 효과를 붙이지 않는다 — 결산 데이터에 없는 절약 금액을 만들지 않는다.
@@ -315,6 +317,12 @@ public class FeedbackRenderer {
                     case "결산 표현" ->
                         "카테고리의 '더 씀' 금액은 '예산보다 N원 더 썼어요'처럼 기준과의 차이로 쓰고, 그 카테고리에서 나간 돈처럼 쓰지 말 것."
                                 + " 초과 카테고리가 여럿이면 'X에서만'이라고 쓰지 말고, 비중은 '전체 초과의 N%'대로 쓰고(41%를 '절반 가까이'라 하지 말 것) '대부분 상쇄' 같은 어림이나 '한 번에' 같은 건수는 쓰지 말 것.";
+                    case "결산 대상" ->
+                        "'가장 큼'과 '본문에서 함께 언급'으로 표시된 초과 카테고리를 본문에서 모두 말하고,"
+                                + " 마지막 문장(다음 달 행동)은 '다음 달 행동은 이 카테고리로'라고 표시된 카테고리에 대해 쓸 것.";
+                    case "결산 행동 금액" ->
+                        "다음 달 행동에 이번 달 금액을 다음 달 목표·한도처럼 쓰지 말 것('식대를 391,000원 안쪽으로' 금지)."
+                                + " 다음 달 예산과 지출은 아직 모른다. 금액 없이 무엇을 할지만 쓰고, 금액을 근거로 들려면 '이번 달 쓴 N원'처럼 이번 달 금액임을 밝힐 것.";
                     default -> "분석 재료와 맞지 않는 부분을 고칠 것.";
                 };
         return "\n\n[직전 답변이 거절된 이유: " + reason + "]\n" + fix + " 나머지 규칙은 그대로 지켜서 다시 작성해줘.";
@@ -358,7 +366,13 @@ public class FeedbackRenderer {
             // 월말도 사용자에게 그대로 나가므로 형식을 본다 (#175)
             String reason = !verifyMonthEndNumbers(candidate, c)
                     ? "숫자"
-                    : !verifyFormat(candidate) ? "출력 형식" : !verifyMonthEndWording(candidate, c) ? "결산 표현" : null;
+                    : !verifyFormat(candidate)
+                            ? "출력 형식"
+                            : !verifyMonthEndWording(candidate, c)
+                                    ? "결산 표현"
+                                    : !verifyMonthEndCoverage(candidate, c)
+                                            ? "결산 대상"
+                                            : !verifyMonthEndActionAmount(candidate, c) ? "결산 행동 금액" : null;
             if (reason == null) {
                 return candidate;
             }
@@ -1715,7 +1729,13 @@ public class FeedbackRenderer {
     private static final Pattern SAVE_WORD = Pattern.compile("아끼|아꼈|아낀|절약|덜|적게");
 
     /** 절 경계. 쉼표·마침표는 뒤에 공백이 올 때만 — "420,629원"의 쉼표에서 자르면 금액이 쪼개진다. */
-    private static final Pattern MONTH_END_CLAUSE = Pattern.compile("[,.!?](?=\\s|$)|는데|지만|면서");
+    // 쉼표 뒤가 금액이면("각각 238,449원, 52,000원씩") 같은 절로 둔다. 숫자만 보면 "420,629원이 나갔고, 7월엔 …보다 줄여봐요"까지 붙어 뒤 절의
+    // '보다'가 앞 절 금액 검사를 면제했다 (CodeRabbit)
+    private static final Pattern MONTH_END_CLAUSE =
+            Pattern.compile("[.!?](?=\\s|$)|,(?=\\s|$)(?!\\s*\\d[\\d,]*\\s*(?:만\\s*)?(?:천\\s*)?\\d*\\s*원)|는데|지만|면서");
+
+    /** 여러 카테고리를 합친 비중 ("두 항목만 합쳐도 전체 초과의 절반을 넘어요") — 그 문장에 나온 초과 카테고리의 합으로 비교한다 (#179). */
+    private static final Pattern COMBINED = Pattern.compile("합쳐|합치|합하|합산|두\\s*(?:항목|카테고리|곳)|둘이|이\\s*둘|모두\\s*합");
 
     /** 절약분을 초과가 '대부분' 상쇄했다는 어림 (#177 J002: 절약분을 전부 상쇄하고도 남았는데 '대부분 상쇄'). */
     private static final Pattern OFFSET_GUESS = Pattern.compile("대부분\\s*상쇄|거의\\s*다\\s*상쇄");
@@ -1726,9 +1746,34 @@ public class FeedbackRenderer {
     /** 결산 재료에 없는 거래 건수 (#177 J014: 의류신발 초과액을 '한 번에 나간'). */
     private static final Pattern SINGLE_PAYMENT = Pattern.compile("한\\s*번에|한꺼번에");
 
-    /** 카테고리 초과액이 전체 초과에서 차지하는 비중. 전체가 초과가 아니면 -1. */
+    /**
+     * 카테고리 초과액이 예산 대비 순초과에서 차지하는 비중. 전체가 초과가 아니면 -1. 응답에 보이는 비중과 '절반' 검사는 이 기준이다 — 응답 첫 문장의 초과액이
+     * 순초과라서, 다른 기준의 퍼센트를 주면 LLM이 '초과분의 81%'로 줄여 써 순초과(356,901원)의 81%로 읽힌다 (#179 D 29개 중 23개).
+     */
     static double overShare(CategoryResult r, MonthEndContext c) {
         return c.budgetDiffWon() < 0 ? (double) r.amountWon() / -c.budgetDiffWon() : -1;
+    }
+
+    /**
+     * 카테고리 초과액이 초과한 카테고리 합에서 차지하는 비중. 언급할 카테고리를 고르는 데만 쓰고 재료에는 보이지 않는다.
+     *
+     * <p>순초과는 아낀 금액만큼 줄어 많이 아낀 달일수록 모든 초과 카테고리가 커 보이고(2월 72%·46%·37%), 순초과가 0 이하이면 계산할 수 없다 (#179).
+     */
+    static double grossShare(CategoryResult r, MonthEndContext c) {
+        long gross = c.overspendCategories().stream()
+                .mapToLong(CategoryResult::amountWon)
+                .sum();
+        return gross > 0 ? (double) r.amountWon() / gross : -1;
+    }
+
+    /** 결산 본문에서 언급해야 하는 초과 카테고리의 비중 (#179, 초과한 카테고리 합 기준). 한 달에 최대 3개, 측정한 6개월에서는 최대 2개였다. */
+    static final double MONTH_END_MENTION_SHARE = 0.3;
+
+    /** 가장 크게 초과한 카테고리. 다음 달 행동은 이 카테고리로 제안한다 (#179). */
+    static CategoryResult topOverspend(MonthEndContext c) {
+        return c.overspendCategories().stream()
+                .max(Comparator.comparingLong(CategoryResult::amountWon))
+                .orElse(null);
     }
 
     /**
@@ -1744,11 +1789,104 @@ public class FeedbackRenderer {
      * <p>'X에서만'(초과 카테고리가 여럿일 때)은 프롬프트로만 막는다. "식대에서만 28만 원이 넘었다"는 강조로 읽혀 판정기도 O·X가 갈렸고, 검사하면 "그
      * 안에서만 쓰는 방식" 같은 제안까지 거절했다.
      */
+    /** 카테고리를 응답에서 부르는 말. 카테고리 이름 그대로가 아니어도 같은 대상을 가리키면 언급으로 본다. */
+    private static final Map<String, Pattern> CATEGORY_WORDS = Map.of(
+            "의류신발", Pattern.compile("의류|신발|옷"),
+            "식대", Pattern.compile("식대|외식|식비"),
+            "식료품", Pattern.compile("식료품|장보기|장 보|마트"),
+            "숙박여행", Pattern.compile("숙박|여행"),
+            "정보통신", Pattern.compile("정보통신|통신|구독"),
+            "오락문화", Pattern.compile("오락|문화|여가"),
+            "보건", Pattern.compile("보건|병원|의료|약국|약값"),
+            "교통", Pattern.compile("교통|택시|대중교통"),
+            "교육", Pattern.compile("교육|강의|학원"));
+
+    private static boolean mentions(String text, String category) {
+        Pattern p = CATEGORY_WORDS.get(category);
+        return text.contains(category) || (p != null && p.matcher(text).find());
+    }
+
+    /**
+     * 결산이 초과의 큰 부분을 다루는지 (#179). 초과한 카테고리 합의 30% 이상인 카테고리는 본문 어딘가에서 말하고, 마지막 문장(다음 달 행동)은 가장 크게
+     * 초과한 카테고리에 대해 써야 한다.
+     *
+     * <p>#177 응답 60개를 사람이 블라인드로 판정했을 때 틀렸다고 본 6건이 모두 2월이었다. 초과의 72%(초과합 기준 44%)를 차지한 의류신발을 두고 다음
+     * 달 행동을 기타·식대로 제안했다. 의류신발은 199,900원짜리 한 건이라 LLM이 반복 지출로 제안을 돌린 것으로 보인다.
+     */
+    boolean verifyMonthEndCoverage(String text, MonthEndContext c) {
+        CategoryResult top = topOverspend(c);
+        if (top == null) return true;
+        for (CategoryResult r : c.overspendCategories())
+            if ((r == top || grossShare(r, c) >= MONTH_END_MENTION_SHARE) && !mentions(text, r.categoryName()))
+                return false;
+        return mentions(actionSentence(text, c), top.categoryName());
+    }
+
+    private static final Pattern NEXT_MONTH = Pattern.compile("다음\\s*달|\\d{1,2}월(?:엔|에는|부터)");
+
+    private static final Pattern ACTION_AMOUNT = Pattern.compile("\\d[\\d,]*\\s*(?:만\\s*)?(?:천\\s*)?\\d*\\s*원|\\d+만");
+    /** 금액 바로 앞에 있으면 이번 달 사실을 가리킨다 — "이번 달 199,900원 쓴", "기타에 쓴 758,029원", "현재 예산 388,400원인데". */
+    private static final Pattern THIS_MONTH_REF = Pattern.compile("이번\\s*달|현재|실제로?|쓴|나간|나온|썼던");
+    /** 금액 뒤에 오면 다음 달 목표·한도로 쓴 것이다 — "45,600원을 먼저 확인하고 그 안에서", "391,000원 안쪽으로", "820,550원보다 줄이는". */
+    private static final Pattern NEXT_TARGET =
+            Pattern.compile("안에서|안쪽|이하|아래로|보다\\s*(?:줄|적|덜|낮)|(?:으로|로)\\s*맞추|목표|기준으로|까지만|한도");
+
+    /**
+     * 다음 달 행동에 이번 달 금액을 다음 달 목표·한도처럼 넣지 않았는지 (#179). 이번 달 금액임을 밝히고 근거로 쓰는 것은 괜찮다.
+     *
+     * <p>#179 D' 블라인드 판정 X 4건이 모두 이 유형이었다 — "3월엔 … 이번 달 예산 45,600원 … 그 안에서", "다음 달은 식대를 820,550원보다
+     * 줄이는", "6월에는 식대를 391,000원 안쪽으로", "7월에는 … 월말에 758,029원이 어디서 나왔는지". 판정자 기준: 이번 달과 다음 달이 같다고 단정하면
+     * X. 같은 응답 12개를 보고 만든 규칙이라 그 위의 일치는 독립 평가가 아니다.
+     */
+    boolean verifyMonthEndActionAmount(String text, MonthEndContext c) {
+        // 다음 달 표시가 있는 문장은 모두 본다 — 마지막 행동 문장만 보면 앞 문장의 "다음 달엔 식대를 680,756원 이하로"를 놓친다 (CodeRabbit)
+        for (String act : sentences(text)) {
+            int at = nextMonthAt(act, c);
+            if (at < 0) continue;
+            String tail = act.substring(at);
+            Matcher m = ACTION_AMOUNT.matcher(tail);
+            while (m.find()) {
+                String before = tail.substring(Math.max(0, m.start() - 8), m.start());
+                String after = tail.substring(m.end(), Math.min(tail.length(), m.end() + 20));
+                if (NEXT_TARGET.matcher(after).find()
+                        || !THIS_MONTH_REF.matcher(before).find()) return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 문장에서 다음 달을 가리키는 표시의 위치, 없으면 -1. 'N월엔'은 결산 대상 달이 아닐 때만 다음 달로 본다 — 6월 결산의 "6월엔 총 1,356,901원을
+     * 썼어요"를 행동 문장으로 고르면 결산 대상 검사가 잘못 거절한다 (CodeRabbit).
+     */
+    private static int nextMonthAt(String sentence, MonthEndContext c) {
+        Matcher m = NEXT_MONTH.matcher(sentence);
+        while (m.find()) {
+            Matcher d = Pattern.compile("\\d+").matcher(m.group());
+            if (!d.find() || Integer.parseInt(d.group()) != c.yearMonth().getMonthValue()) return m.start();
+        }
+        return -1;
+    }
+
+    /**
+     * 다음 달 행동 문장. '다음 달'·'N월엔'이 있는 마지막 문장이고, 없으면 마지막 한글 문장이다. 행동 뒤에 칭찬을 붙인 응답(#177 A 6월 2건 "…메모해두면
+     * 좋을 거예요. 숙박여행을 아낀 건 잘하셨어요")을 마지막 문장만 보면 잘못 거절한다.
+     */
+    private static String actionSentence(String text, MonthEndContext c) {
+        List<String> ss = sentences(text);
+        for (int i = ss.size() - 1; i >= 0; i--) if (nextMonthAt(ss.get(i), c) >= 0) return ss.get(i);
+        for (int i = ss.size() - 1; i >= 0; i--) if (ss.get(i).matches("(?s).*[가-힣].*")) return ss.get(i);
+        return "";
+    }
+
     boolean verifyMonthEndWording(String text, MonthEndContext c) {
         if (OFFSET_GUESS.matcher(text).find() || SINGLE_PAYMENT.matcher(text).find()) return false;
+        for (String sentence : sentences(text))
+            for (String clause : MONTH_END_CLAUSE.split(sentence)) {
+                // '예산의 절반 수준'처럼 초과분이 아닌 비교는 보지 않는다
+                if (clause.contains("절반") && clause.contains("초과") && !halfMatches(clause, sentence, c)) return false;
+            }
         for (String clause : MONTH_END_CLAUSE.split(text)) {
-            // '예산의 절반 수준'처럼 초과분이 아닌 비교는 보지 않는다
-            if (clause.contains("절반") && clause.contains("초과") && !halfMatches(clause, c)) return false;
             if (OVER_WORD.matcher(clause).find() || SAVE_WORD.matcher(clause).find()) continue;
             for (MoneyMention m : extractMoneyMentions(clause)) {
                 boolean overAmount = c.overspendCategories().stream()
@@ -1769,13 +1907,32 @@ public class FeedbackRenderer {
     }
 
     /** '절반' 표현이 그 절의 초과 카테고리 비중과 맞는지. 어느 카테고리인지 없으면 거절. */
-    private static boolean halfMatches(String clause, MonthEndContext c) {
-        List<CategoryResult> named = c.overspendCategories().stream()
+    private static boolean halfMatches(String clause, String sentence, MonthEndContext c) {
+        // 합친 비중이면 같은 문장에 나온 초과 카테고리를 모두 더한다 — 앞 절에서 이름을 말하고 뒤 절에서 '두 항목 합쳐'라고 쓴다
+        // 다만 합치는 절이 스스로 두 카테고리 이상을 말하면 그 절의 카테고리만 더한다 — "식대는 28만 원 더 썼고, 보건과 교통 두 항목을 합쳐"에서
+        // 식대는 합산 대상이 아니다 (CodeRabbit)
+        boolean combined = COMBINED.matcher(clause).find();
+        List<CategoryResult> inClause = c.overspendCategories().stream()
                 .filter(r -> clause.contains(r.categoryName()))
                 .toList();
+        List<CategoryResult> named = combined && inClause.size() < 2
+                ? c.overspendCategories().stream()
+                        .filter(r -> sentence.contains(r.categoryName()))
+                        .toList()
+                : inClause;
         if (named.isEmpty()) return false;
-        for (CategoryResult r : named) {
-            double s = overShare(r, c);
+        // 합친 비중은 금액을 먼저 더한 뒤 나눈다 — 비중을 double로 더하면 정확히 45%가 0.4499…가 된다 (CodeRabbit)
+        long net = -c.budgetDiffWon();
+        List<Double> shares = combined
+                ? List.of(
+                        net > 0
+                                ? (double) named.stream()
+                                                .mapToLong(CategoryResult::amountWon)
+                                                .sum()
+                                        / net
+                                : -1.0)
+                : named.stream().map(r -> overShare(r, c)).toList();
+        for (double s : shares) {
             boolean ok = HALF_OVER.matcher(clause).find()
                     ? s >= 0.5
                     : HALF_NEAR.matcher(clause).find() ? s >= 0.45 && s < 0.5 : s >= 0.45 && s <= 0.55;
@@ -1927,12 +2084,17 @@ public class FeedbackRenderer {
 
         if (!c.overspendCategories().isEmpty()) {
             sb.append("\n[초과 카테고리 — '더 씀'은 기준보다 더 쓴 금액이지 그 카테고리 지출액이 아님]\n");
-            // 비중은 가장 큰 초과 카테고리에만 준다. 여럿에 주면 합이 100%를 넘고(아낀 카테고리가 전체 초과를 줄이므로) LLM이 "두 카테고리가 겹쳐서
-            // 100%를 넘는다"처럼 이유를 지어냈다 (#177 재측정 J019·J020)
-            boolean first = true;
+            // 다음 달 행동이 초과의 72%를 차지한 의류신발을 두고 기타·식대로 간 응답을 사람 판정자가 블라인드로 틀렸다고 봤다 (#179 2월 6건) — 언급할
+            // 카테고리와 행동할 카테고리를 재료에 적는다.
+            // 비중(순초과 기준)은 가장 큰 카테고리에만 준다. 여럿에 주면 합이 100%를 넘고 LLM이 "두 카테고리가 겹쳐서 100%를 넘는다"처럼 이유를
+            // 지어냈다 (#177 재측정 J019·J020). 함께 언급할 카테고리는 퍼센트 없이 표시만 한다
+            CategoryResult top = topOverspend(c);
             for (CategoryResult r : c.overspendCategories()) {
-                appendMonthEndCategory(sb, r, "더 씀", first ? overShare(r, c) : -1);
-                first = false;
+                appendMonthEndCategory(sb, r, "더 씀", r == top ? overShare(r, c) : -1);
+                String mark = r == top
+                        ? " — 가장 큼, 다음 달 행동은 이 카테고리로"
+                        : grossShare(r, c) >= MONTH_END_MENTION_SHARE ? " — 본문에서 함께 언급" : null;
+                if (mark != null) sb.insert(sb.length() - 1, mark);
             }
         }
 
