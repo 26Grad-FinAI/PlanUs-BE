@@ -683,9 +683,9 @@ public class AiFeedbackService {
             long actual = catActual.getOrDefault(cat, 0L);
             long diff = actual - budget;
             if (diff > 0) {
-                overspend.add(new CategoryResult(Categories.name(cat), diff, vsUsual));
+                overspend.add(new CategoryResult(Categories.name(cat), diff, vsUsual, actual, budget));
             } else if (diff < 0 && actual > 0) {
-                savings.add(new CategoryResult(Categories.name(cat), -diff, vsUsual));
+                savings.add(new CategoryResult(Categories.name(cat), -diff, vsUsual, actual, budget));
             }
         }
         overspend.sort(Comparator.comparingLong(CategoryResult::amountWon).reversed());
