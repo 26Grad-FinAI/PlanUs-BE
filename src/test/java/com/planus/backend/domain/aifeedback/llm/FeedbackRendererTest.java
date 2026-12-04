@@ -2546,6 +2546,25 @@ class FeedbackRendererTest {
             assertThat(renderer.verifyMonthEndCoverage(
                             "식대와 기타가 예산보다 각각 329,056원, 238,449원 더 나갔어요. 5월엔 외식 횟수를 정해보세요.", apr))
                     .isTrue();
+            // 카테고리를 부르는 말 — "장 볼 때"는 식료품 (#142 8월 r2 오탐)
+            var aug = new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 8),
+                    1_288_592,
+                    1_245_000,
+                    -43_592,
+                    List.of(
+                            new FeedbackRenderer.CategoryResult("식료품", 42_438),
+                            new FeedbackRenderer.CategoryResult("교통", 31_323)),
+                    List.of());
+            assertThat(renderer.verifyMonthEndCoverage("식료품과 교통이 예산보다 더 나갔어요. 다음 달엔 장 볼 때 미리 목록 적어두고 그 품목만 사보세요.", aug))
+                    .isTrue();
+            // 다른 단어 안의 '장 볼'·'마트'는 식료품이 아니다 (CodeRabbit)
+            assertThat(renderer.verifyMonthEndCoverage("식료품과 교통이 예산보다 더 나갔어요. 다음 달엔 통장 볼 때 교통비 내역을 정리해 보세요.", aug))
+                    .isFalse();
+            assertThat(renderer.verifyMonthEndCoverage("식료품과 교통이 예산보다 더 나갔어요. 다음 달엔 스마트폰으로 교통비를 기록해 보세요.", aug))
+                    .isFalse();
+            assertThat(renderer.verifyMonthEndCoverage("식료품과 교통이 예산보다 더 나갔어요. 다음 달엔 마트 가기 전에 목록을 적어 보세요.", aug))
+                    .isTrue();
             // 초과 카테고리가 없으면 검사하지 않는다
             assertThat(renderer.verifyMonthEndCoverage(
                             "이번 달은 예산 안에서 썼어요.",

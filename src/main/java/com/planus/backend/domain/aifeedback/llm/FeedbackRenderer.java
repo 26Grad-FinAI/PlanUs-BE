@@ -1793,7 +1793,9 @@ public class FeedbackRenderer {
     private static final Map<String, Pattern> CATEGORY_WORDS = Map.of(
             "의류신발", Pattern.compile("의류|신발|옷"),
             "식대", Pattern.compile("식대|외식|식비"),
-            "식료품", Pattern.compile("식료품|장보기|장 보|마트"),
+            // "장 볼 때"(#181 8월 r2)도 장보기다. 앞에 한글이 붙으면 다른 단어다 — "통장 볼 때", "스마트폰" (CodeRabbit). 자바 \b는 한글을
+            // 단어 문자로 보지 않아 쓸 수 없다
+            "식료품", Pattern.compile("식료품|(?<![가-힣])(?:장\\s*[보볼봐]|마트)"),
             "숙박여행", Pattern.compile("숙박|여행"),
             "정보통신", Pattern.compile("정보통신|통신|구독"),
             "오락문화", Pattern.compile("오락|문화|여가"),
