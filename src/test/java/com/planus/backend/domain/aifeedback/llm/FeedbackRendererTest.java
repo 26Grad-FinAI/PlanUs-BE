@@ -2558,6 +2558,13 @@ class FeedbackRendererTest {
                     List.of());
             assertThat(renderer.verifyMonthEndCoverage("식료품과 교통이 예산보다 더 나갔어요. 다음 달엔 장 볼 때 미리 목록 적어두고 그 품목만 사보세요.", aug))
                     .isTrue();
+            // 다른 단어 안의 '장 볼'·'마트'는 식료품이 아니다 (CodeRabbit)
+            assertThat(renderer.verifyMonthEndCoverage("식료품과 교통이 예산보다 더 나갔어요. 다음 달엔 통장 볼 때 교통비 내역을 정리해 보세요.", aug))
+                    .isFalse();
+            assertThat(renderer.verifyMonthEndCoverage("식료품과 교통이 예산보다 더 나갔어요. 다음 달엔 스마트폰으로 교통비를 기록해 보세요.", aug))
+                    .isFalse();
+            assertThat(renderer.verifyMonthEndCoverage("식료품과 교통이 예산보다 더 나갔어요. 다음 달엔 마트 가기 전에 목록을 적어 보세요.", aug))
+                    .isTrue();
             // 초과 카테고리가 없으면 검사하지 않는다
             assertThat(renderer.verifyMonthEndCoverage(
                             "이번 달은 예산 안에서 썼어요.",
