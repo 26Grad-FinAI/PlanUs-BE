@@ -131,4 +131,28 @@ class AnomalyDetectorTest {
             base * 1.0, base * 1.1, base * 0.7, base * 1.4
         };
     }
+
+    // ---------- #159 금액으로 눈에 띄는 추세 ----------
+
+    @Test
+    void trendNotable_largeCategoryModestRatio_isNotable() {
+        // 식대: 최근 2주 평균 118,365원, 그 앞 4주 평균 89,625원 (1.32배, 주당 +28,740원) — 확정 요건(1.4배) 미달
+        double[] weekly = {105_700, 139_940, 107_430, 85_660, 25_470, 66_200, 51_230, 185_500};
+        assertThat(detector.trendNotable(weekly, 7)).isTrue();
+        assertThat(detector.trendConfirmed(weekly, 7, 0)).isFalse();
+    }
+
+    @Test
+    void trendNotable_smallAmountHighRatio_isNotNotable() {
+        // 4배 넘게 늘었지만 주당 +1만 원대
+        double[] weekly = {0, 3_000, 2_000, 3_000, 3_000, 0, 15_000, 16_000};
+        assertThat(detector.trendNotable(weekly, 7)).isFalse();
+    }
+
+    @Test
+    void trendNotable_belowRatio_isNotNotable() {
+        // 주당 +2만 원이지만 1.1배
+        double[] weekly = {0, 200_000, 200_000, 200_000, 200_000, 0, 220_000, 220_000};
+        assertThat(detector.trendNotable(weekly, 7)).isFalse();
+    }
 }

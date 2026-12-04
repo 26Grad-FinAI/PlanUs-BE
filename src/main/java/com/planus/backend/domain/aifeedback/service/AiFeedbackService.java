@@ -65,7 +65,7 @@ public class AiFeedbackService {
     /** v3.0 (#111): 배수 기준 명시, 건수·묶음 표기, 절약 액션 출처 제한, 내부 용어 제거, 거래처별 건수. */
     private static final String PROMPT_VERSION = "v4.7";
 
-    private static final String LOGIC_VERSION = "v2.5";
+    private static final String LOGIC_VERSION = "v2.6";
 
     /** 피드백의 '평소' = 이번 주를 뺀 직전 {@value}주 주당 평균 (#144). */
     static final int RECENT_WEEKS = 4;
@@ -362,10 +362,7 @@ public class AiFeedbackService {
             }
 
             // ── [6] 피드백 유형 결정 ──
-            anomalyConfidence = top != null
-                    ? Confidence.of(
-                            top.magnitude(), top.histLength(), p.getConfHighMinSamples(), p.getConfMediumMinSamples())
-                    : Confidence.LOW;
+            anomalyConfidence = top != null ? confidenceOf(top) : Confidence.LOW;
             boolean hasHighAnomaly = top != null && anomalyConfidence == Confidence.HIGH;
             feedbackType = feedbackTypeResolver.resolve(false, savingsImpact, hasHighAnomaly, !overspend.isEmpty());
 
@@ -486,9 +483,7 @@ public class AiFeedbackService {
         final LocalDate finalWeekEnd2 = weekEnd;
         List<FeedbackRenderer.AnomalyInfo> additionalHighAnomalies = allAnomalies.stream()
                 .skip(1)
-                .filter(a -> Confidence.of(
-                                a.magnitude(), a.histLength(), p.getConfHighMinSamples(), p.getConfMediumMinSamples())
-                        == Confidence.HIGH)
+                .filter(a -> confidenceOf(a) == Confidence.HIGH)
                 .limit(MAX_HIGH_ANOMALIES - 1)
                 .map(a -> {
                     Pred catThisWeek = e -> e.getCategoryId() == a.categoryId()
@@ -987,7 +982,7 @@ public class AiFeedbackService {
                     bestPerCat.merge(
                             cat,
                             candidate,
-                            (existing, newOne) -> newOne.magnitude() > existing.magnitude() ? newOne : existing);
+                            (existing, newOne) -> rank().compare(newOne, existing) < 0 ? newOne : existing);
                 }
             }
         }
@@ -1000,7 +995,8 @@ public class AiFeedbackService {
                 if (detector.isSpikeProne(cat)) continue;
 
                 double[] weekly = weeklySeries(window, cat, weekEnd, weeks);
-                if (detector.trendConfirmed(weekly, weeks - 1, anomalyBudget(catBudget, window, weekEnd, cat))) {
+                if (detector.trendConfirmed(weekly, weeks - 1, anomalyBudget(catBudget, window, weekEnd, cat))
+                        || detector.trendNotable(weekly, weeks - 1)) {
                     // 확정 판정과 같은 구간(최근 2주 vs 그 앞 4주)의 배수를 그대로 쓴다 (#138)
                     AnomalyDetector.TrendStats trend = detector.trendStats(weekly, weeks - 1);
                     double rm = trend.recentMean();
@@ -1025,15 +1021,38 @@ public class AiFeedbackService {
                         bestPerCat.merge(
                                 cat,
                                 candidate,
-                                (existing, newOne) -> newOne.magnitude() > existing.magnitude() ? newOne : existing);
+                                (existing, newOne) -> rank().compare(newOne, existing) < 0 ? newOne : existing);
                     }
                 }
             }
         }
 
         List<Anomaly> result = new ArrayList<>(bestPerCat.values());
-        result.sort(Comparator.comparingDouble(Anomaly::magnitude).reversed());
+        result.sort(rank());
         return result;
+    }
+
+    /** 이상치 신뢰도 (#159: 노출 여부는 금액 기준). */
+    private Confidence confidenceOf(Anomaly a) {
+        return Confidence.ofAnomaly(
+                a.trend(),
+                a.magnitude(),
+                a.histLength(),
+                a.subjectWon(),
+                a.baselineWon(),
+                p.getPointHighMinWon(),
+                p.getTrendHighMinIncreaseWon(),
+                p.getConfHighMinSamples(),
+                p.getConfMediumMinSamples());
+    }
+
+    /**
+     * 이상치 우선순위: 노출되는 HIGH가 먼저, 같은 신뢰도 안에서는 배수가 큰 순 (#159). 배수만으로 고르면 1만 원대 소액 급증이 대표
+     * 이상치가 되어, 금액이 큰 HIGH 이상치가 '추가 언급'으로 밀린다.
+     */
+    private Comparator<Anomaly> rank() {
+        return Comparator.<Anomaly>comparingInt(a -> confidenceOf(a) == Confidence.HIGH ? 0 : 1)
+                .thenComparing(Comparator.comparingDouble(Anomaly::magnitude).reversed());
     }
 
     /**

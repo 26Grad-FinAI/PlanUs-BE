@@ -37,6 +37,18 @@ public class AiFeedbackProperties {
     // ── [3] 이상치 신뢰도 표본 기준 ──
     private int confHighMinSamples = 30;
     private int confMediumMinSamples = 15;
+    /**
+     * 단발 이상치를 HIGH(사용자에게 노출)로 올리는 거래 금액 하한 (#159). 사람 라벨에서 '알려줄 만함'을 가른 것은 배수가 아니라 금액이었다:
+     * 평소의 7배라도 1만 5천 원이면 잔소리, 2만 8천 원 이상이면 알려줄 만함.
+     */
+    private long pointHighMinWon = 30_000;
+    /** 추세 이상치를 HIGH로 올리는 주당 증가액 하한(최근 2주 평균 − 그 앞 4주 평균) (#159). */
+    private long trendHighMinIncreaseWon = 20_000;
+    /**
+     * 확정 요건(1.4배, 2주 연속)을 못 채워도 이 배수 이상이고 주당 증가액이 {@link #trendHighMinIncreaseWon} 이상이면 추세로 본다 (#159).
+     * 식대처럼 금액이 큰 카테고리는 1.3배만 늘어도 주당 수만 원이다.
+     */
+    private double trendNotableRatio = 1.25;
 
     // ── [6] 절약 액션 ──
     private double reductionRatio = 0.50;
@@ -238,6 +250,30 @@ public class AiFeedbackProperties {
 
     public void setConfMediumMinSamples(int v) {
         confMediumMinSamples = v;
+    }
+
+    public long getPointHighMinWon() {
+        return pointHighMinWon;
+    }
+
+    public void setPointHighMinWon(long v) {
+        pointHighMinWon = v;
+    }
+
+    public long getTrendHighMinIncreaseWon() {
+        return trendHighMinIncreaseWon;
+    }
+
+    public void setTrendHighMinIncreaseWon(long v) {
+        trendHighMinIncreaseWon = v;
+    }
+
+    public double getTrendNotableRatio() {
+        return trendNotableRatio;
+    }
+
+    public void setTrendNotableRatio(double v) {
+        trendNotableRatio = v;
     }
 
     public double getReductionRatio() {

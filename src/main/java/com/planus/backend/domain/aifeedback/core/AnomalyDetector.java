@@ -106,6 +106,17 @@ public class AnomalyDetector {
         return new TrendStats(rm, pm, pm > 0 ? rm / pm : p.getTrendRatio());
     }
 
+    /**
+     * 확정 요건(배수 1.4, 2주 연속)을 못 채워도 금액으로 눈에 띄는 증가인지 (#159). 최근 2주 평균이 그 앞 4주의
+     * {@code trendNotableRatio}배 이상이고 주당 증가액이 {@code trendHighMinIncreaseWon} 이상이면 참.
+     */
+    public boolean trendNotable(double[] weekly, int w) {
+        TrendStats t = trendStats(weekly, w);
+        if (t == null || t.priorMean() <= 0) return false;
+        return t.ratio() >= p.getTrendNotableRatio()
+                && t.recentMean() - t.priorMean() >= p.getTrendHighMinIncreaseWon();
+    }
+
     private boolean rising(double[] weekly, int w, long budgetWon) {
         TrendStats t = trendStats(weekly, w);
         if (t == null) return false;
