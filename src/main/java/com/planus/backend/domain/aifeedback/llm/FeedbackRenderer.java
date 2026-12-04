@@ -419,6 +419,16 @@ public class FeedbackRenderer {
     private static final Pattern REDUCE =
             Pattern.compile("줄여|줄이|줄일|아껴|아끼|덜\\s|참아|자제|조심|피해|미뤄|한\\s*번\\s*더\\s*생각|다른\\s*방(?:법|식)");
 
+    /** 줄이자는 말의 부정 ("줄일 필요가 없어요"). */
+    private static final Pattern NO_NEED_TO_REDUCE = Pattern.compile("(?:줄일|줄이지|아낄|아끼지)\\s*(?:필요[는가도]?\\s*없|않아도)");
+
+    /** 금액을 줄이자는 말 ("81,921원을 줄여봐요"). */
+    private static final Pattern AMOUNT_TO_REDUCE = Pattern.compile("원(?:을|씩|만큼)?\\s*(?:더\\s*)?(?:줄여|줄이|줄일|아껴|아끼)");
+
+    /** 다음 문장이 앞 문장의 감정을 받아 저축 목표 이탈의 원인으로 잇는 말. */
+    private static final Pattern CAUSE_FROM_PREVIOUS =
+            Pattern.compile("^(?:이|그)\\s*(?:때문|탓|바람|영향)[^.]*?(?:저축\\s*목표|멀어)");
+
     /**
      * 충동·후회를 저축 목표 이탈의 원인으로 잇는 표현 (#170 J077: "충동과 후회 소비가 섞여 있어서 이대로면 … 저축 목표에서 712,617원 멀어질"). 그 카테고리
      * 초과의 큰 부분이라는 말은 재료가 계산한 사실이므로 막지 않는다.
@@ -455,11 +465,29 @@ public class FeedbackRenderer {
                                             .matcher(scope)
                                             .find()));
             if (!identified) return false;
-            boolean reduce = REDUCE.matcher(s).find()
-                    || (i + 1 < ss.size() && REDUCE.matcher(ss.get(i + 1)).find());
-            if (!reduce) return false;
+            // 대상 금액이 같은 문장에 있어도, 감정을 붙인 절이 다른 카테고리를 말하면 비대상 거래의 감정이다
+            if (emotionOnOtherCategory(s, targets, c)) return false;
+            String next = i + 1 < ss.size() ? ss.get(i + 1) : "";
+            if (CAUSE_FROM_PREVIOUS.matcher(next).find()) return false;
+            String advice = s + " " + next;
+            if (!REDUCE.matcher(advice).find()
+                    || NO_NEED_TO_REDUCE.matcher(advice).find()) return false;
+            // 앞으로의 소비를 줄이자는 말에는 금액을 붙이지 않는다 — 이미 쓴 그 돈을 줄이라는 말이 된다
+            if (AMOUNT_TO_REDUCE.matcher(advice).find()) return false;
         }
         return true;
+    }
+
+    /** 감정이 들어간 절이 대상이 아닌 초과 카테고리를 말하고 대상 카테고리는 말하지 않는지. 재료에 없는 말(예: 거래처 이름)까지는 보지 못한다. */
+    private static boolean emotionOnOtherCategory(String sentence, List<CategoryOverspend> targets, FeedbackContext c) {
+        for (String clause : sentence.split(",(?=\\s)|고(?=\\s)|는데(?=[\\s,])")) {
+            if (!NEGATIVE_EMOTION.matcher(clause).find()) continue;
+            if (targets.stream().anyMatch(t -> clause.contains(t.categoryName()))) continue;
+            if (c.overspendCategories().stream()
+                    .filter(o -> !o.negativeLargestThisWeek())
+                    .anyMatch(o -> clause.contains(o.categoryName()))) return true;
+        }
+        return false;
     }
 
     /** 이번 주 지출이 이번 달 가용예산의 몇 %인지 (반올림). 예산이 없으면 -1. */
@@ -1293,6 +1321,9 @@ public class FeedbackRenderer {
                     .append("\n- 정확히 2문장만 쓴다. ① 이번 주 총지출과 직전 4주 평균 대비 ② 가장 큰 이유 한 가지.")
                     .append(
                             "\n- 지금 해볼 행동(세 번째 문장)은 시스템이 뒤에 붙인다. 절약 행동, 줄이라는 권유, 절약 금액, '월말 초과가 A에서 B로' 같은 효과를 쓰지 않는다.");
+            // 감정이 적힌 대상 거래가 있으면 위 금지의 예외를 시스템 지시에도 둔다 — 재료와 어긋나면 검사에서 다시 거절된다 (#173)
+            if (c.overspendCategories().stream().anyMatch(CategoryOverspend::negativeLargestThisWeek))
+                sb.append(" 다만 감정이 적힌 이번 달 큰 한 건에 대해 앞으로 비슷한 소비를 금액 없이 줄이자는 말은 쓴다.");
         }
         return sb.toString();
     }

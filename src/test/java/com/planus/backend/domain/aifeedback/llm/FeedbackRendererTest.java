@@ -2211,6 +2211,19 @@ class FeedbackRendererTest {
             assertThat(renderer.verifyNegativeEmotion(text, target)).isFalse();
         }
 
+        @org.junit.jupiter.params.ParameterizedTest
+        @DisplayName("줄일 필요 없다, 다음 문장의 원인 연결, 비대상 거래의 감정, 금액을 줄이자는 말은 거절 (CodeRabbit)")
+        @org.junit.jupiter.params.provider.ValueSource(
+                strings = {
+                    "4월 4일 충동으로 쓴 81,921원 같은 소비는 다음에 줄일 필요가 없어요.",
+                    "4월 4일 충동으로 쓴 81,921원 같은 소비는 다음엔 줄여가는 게 좋겠어요. 이 때문에 저축 목표에서 멀어질 것 같아요.",
+                    "기타에서 81,921원 결제가 컸고, 식대는 후회한 지출이라 이런 소비는 줄여가는 게 좋겠어요.",
+                    "4월 4일 충동으로 쓴 81,921원 같은 소비는 다음에는 81,921원을 줄여봐요."
+                })
+        void rejectsReviewCases(String text) {
+            assertThat(renderer.verifyNegativeEmotion(text, target)).isFalse();
+        }
+
         @Test
         @DisplayName("큰 한 건이 지난주 거래이거나 충동·후회가 아니면 감정을 말할 대상이 없다")
         void noTarget() {
