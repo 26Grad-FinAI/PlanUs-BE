@@ -1715,7 +1715,10 @@ public class FeedbackRenderer {
     private static final Pattern SAVE_WORD = Pattern.compile("아끼|아꼈|아낀|절약|덜|적게");
 
     /** 절 경계. 쉼표·마침표는 뒤에 공백이 올 때만 — "420,629원"의 쉼표에서 자르면 금액이 쪼개진다. */
-    private static final Pattern MONTH_END_CLAUSE = Pattern.compile("[,.!?](?=\\s|$)|는데|지만|면서");
+    private static final Pattern MONTH_END_CLAUSE = Pattern.compile("[.!?](?=\\s|$)|,(?=\\s|$)(?!\\s*\\d)|는데|지만|면서");
+
+    /** 여러 카테고리를 합친 비중 ("두 항목만 합쳐도 전체 초과의 절반을 넘어요") — 그 문장에 나온 초과 카테고리의 합으로 비교한다 (#179). */
+    private static final Pattern COMBINED = Pattern.compile("합쳐|합치|합하|합산|두\\s*(?:항목|카테고리|곳)|둘이|이\\s*둘|모두\\s*합");
 
     /** 절약분을 초과가 '대부분' 상쇄했다는 어림 (#177 J002: 절약분을 전부 상쇄하고도 남았는데 '대부분 상쇄'). */
     private static final Pattern OFFSET_GUESS = Pattern.compile("대부분\\s*상쇄|거의\\s*다\\s*상쇄");
@@ -1746,9 +1749,12 @@ public class FeedbackRenderer {
      */
     boolean verifyMonthEndWording(String text, MonthEndContext c) {
         if (OFFSET_GUESS.matcher(text).find() || SINGLE_PAYMENT.matcher(text).find()) return false;
+        for (String sentence : sentences(text))
+            for (String clause : MONTH_END_CLAUSE.split(sentence)) {
+                // '예산의 절반 수준'처럼 초과분이 아닌 비교는 보지 않는다
+                if (clause.contains("절반") && clause.contains("초과") && !halfMatches(clause, sentence, c)) return false;
+            }
         for (String clause : MONTH_END_CLAUSE.split(text)) {
-            // '예산의 절반 수준'처럼 초과분이 아닌 비교는 보지 않는다
-            if (clause.contains("절반") && clause.contains("초과") && !halfMatches(clause, c)) return false;
             if (OVER_WORD.matcher(clause).find() || SAVE_WORD.matcher(clause).find()) continue;
             for (MoneyMention m : extractMoneyMentions(clause)) {
                 boolean overAmount = c.overspendCategories().stream()
@@ -1769,13 +1775,18 @@ public class FeedbackRenderer {
     }
 
     /** '절반' 표현이 그 절의 초과 카테고리 비중과 맞는지. 어느 카테고리인지 없으면 거절. */
-    private static boolean halfMatches(String clause, MonthEndContext c) {
+    private static boolean halfMatches(String clause, String sentence, MonthEndContext c) {
+        // 합친 비중이면 같은 문장에 나온 초과 카테고리를 모두 더한다 — 앞 절에서 이름을 말하고 뒤 절에서 '두 항목 합쳐'라고 쓴다
+        boolean combined = COMBINED.matcher(clause).find();
+        String scope = combined ? sentence : clause;
         List<CategoryResult> named = c.overspendCategories().stream()
-                .filter(r -> clause.contains(r.categoryName()))
+                .filter(r -> scope.contains(r.categoryName()))
                 .toList();
         if (named.isEmpty()) return false;
-        for (CategoryResult r : named) {
-            double s = overShare(r, c);
+        List<Double> shares = combined
+                ? List.of(named.stream().mapToDouble(r -> overShare(r, c)).sum())
+                : named.stream().map(r -> overShare(r, c)).toList();
+        for (double s : shares) {
             boolean ok = HALF_OVER.matcher(clause).find()
                     ? s >= 0.5
                     : HALF_NEAR.matcher(clause).find() ? s >= 0.45 && s < 0.5 : s >= 0.45 && s <= 0.55;

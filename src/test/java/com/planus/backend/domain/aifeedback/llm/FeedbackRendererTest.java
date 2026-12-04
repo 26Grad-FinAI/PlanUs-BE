@@ -2362,6 +2362,23 @@ class FeedbackRendererTest {
         }
 
         @Test
+        @DisplayName("#179 오탐 — 두 카테고리를 합친 '절반'은 합으로 비교하고, 금액 나열의 쉼표에서 절을 자르지 않는다")
+        void combinedShareAndAmountList() {
+            // #177 C 05 r1: 식대 41% + 숙박여행 24% = 64% — 맞는 문장
+            String combined = "초과분 중 가장 큰 건 식대로 예산보다 251,818원 더 나갔고, 숙박여행도 147,110원 더 써서 두 항목만 합쳐도 전체 초과의 절반을 훌쩍 넘어요.";
+            assertThat(renderer.verifyMonthEndWording(combined, may(251_818))).isTrue();
+            // 합이 절반에 못 미치면 여전히 거절 (식대 16% + 숙박여행 24% = 40%)
+            assertThat(renderer.verifyMonthEndWording(combined.replace("251,818", "100,000"), may(100_000)))
+                    .isFalse();
+            // #177 C 06 r3: "각각 54,000원, 32,485원씩 예산을 넘겼어요" — 쉼표 뒤 금액은 같은 절
+            assertThat(renderer.verifyMonthEndWording("기타와 오락문화도 각각 238,449원, 52,000원씩 예산을 넘겼어요.", april))
+                    .isTrue();
+            // 쉼표 뒤가 금액이 아니면 여전히 절을 나눈다
+            assertThat(renderer.verifyMonthEndWording("기타는 238,449원, 그래도 잘 버텼어요.", april))
+                    .isFalse();
+        }
+
+        @Test
         @DisplayName("'더라고요'는 초과 표현이 아니고, 초과분이 아닌 '절반'과 다른 카테고리의 같은 금액은 거절하지 않는다 (CodeRabbit)")
         void reviewCases() {
             assertThat(renderer.verifyMonthEndWording("기타에서 420,629원이 나갔더라고요.", june))
