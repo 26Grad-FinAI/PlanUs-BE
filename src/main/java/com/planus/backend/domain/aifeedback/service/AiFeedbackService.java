@@ -449,7 +449,8 @@ public class AiFeedbackService {
                                             .next()
                                     : null,
                             big != null ? big.getDate() : null,
-                            big != null && !big.getDate().isBefore(finalWeekStart));
+                            big != null && !big.getDate().isBefore(finalWeekStart),
+                            big != null ? big.getEmotion() : null);
                 })
                 .toList();
 
