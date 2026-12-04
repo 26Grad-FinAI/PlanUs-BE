@@ -858,8 +858,8 @@ class FeedbackRendererTest {
             verify(client).complete(anyString(), captor.capture());
 
             assertThat(captor.getValue())
-                    .contains("- 기타: 평소(직전 3개월 월평균)보다 +150,000원")
-                    .contains("- 식대: -40,000원");
+                    .contains("- 기타: 평소(직전 3개월 월평균)보다 150,000원 더 씀")
+                    .contains("- 식대: 예산보다 40,000원 덜 씀");
         }
 
         private String capturedSystemPrompt(FeedbackContext ctx) {
@@ -2069,6 +2069,171 @@ class FeedbackRendererTest {
             assertThat(renderer.verifyFormat("다른 카테go리 절제를 해봐요.")).isFalse();
             assertThat(renderer.verifyFormat("FBS 출금과 GS25 결제가 많았어요.")).isTrue();
             assertThat(renderer.verifyFormat("기타 지출이 1위예요. #1 원인은 기타예요.")).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("월말 결산 표현 — 초과액을 지출액처럼, 'X에서만', 비중·건수 어림 (#177)")
+    class MonthEndWording {
+
+        private static final java.time.YearMonth JUNE = java.time.YearMonth.of(2026, 6);
+
+        /** #177 기준선 6월의 금액. 측정 데이터는 기타에 예산이 있었지만, 여기서는 운영처럼 평소 대비(예산 0원)로 둔다. 실제 지출·기준 금액은 가상. */
+        private final FeedbackRenderer.MonthEndContext june = new FeedbackRenderer.MonthEndContext(
+                JUNE,
+                1_356_901,
+                1_000_000,
+                -356_901,
+                List.of(new FeedbackRenderer.CategoryResult("기타", 420_629, true, 720_629, 300_000)),
+                List.of(new FeedbackRenderer.CategoryResult("숙박여행", 89_800, false, 10_200, 100_000)));
+
+        /** #177 기준선 4월 재료: 초과 카테고리 4개. */
+        private final FeedbackRenderer.MonthEndContext april = new FeedbackRenderer.MonthEndContext(
+                java.time.YearMonth.of(2026, 4),
+                1_345_715,
+                1_000_000,
+                -345_715,
+                List.of(
+                        new FeedbackRenderer.CategoryResult("식대", 329_056, false, 680_756, 351_700),
+                        new FeedbackRenderer.CategoryResult("기타", 238_449),
+                        new FeedbackRenderer.CategoryResult("오락문화", 52_000),
+                        new FeedbackRenderer.CategoryResult("정보통신", 12_100)),
+                List.of(new FeedbackRenderer.CategoryResult("보건", 163_200)));
+
+        @Test
+        @DisplayName("재료가 카테고리별 기준·실제 지출·차이를 함께 주고, 차이가 지출액이 아님을 밝힌다")
+        void prompt_showsBaseSpentAndDiff() {
+            LlmClient client = mock(LlmClient.class);
+            when(llmProvider.getIfAvailable()).thenReturn(client);
+            when(client.complete(anyString(), anyString())).thenReturn("6월 결산이에요.");
+            renderer.renderMonthEnd(june);
+            var captor = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(client).complete(anyString(), captor.capture());
+
+            assertThat(captor.getValue())
+                    .contains("'더 씀'은 기준보다 더 쓴 금액이지 그 카테고리 지출액이 아님")
+                    .contains("- 기타: 평소(직전 3개월 월평균) 300,000원, 실제 지출 720,629원 → 평소보다 420,629원 더 씀")
+                    .contains("- 숙박여행: 예산 100,000원, 실제 지출 10,200원 → 예산보다 89,800원 덜 씀");
+            // 새로 준 실제 지출·기준 금액은 숫자 검증 허용값
+            assertThat(renderer.verifyMonthEndNumbers("기타는 이번 달 720,629원을 써서 평소보다 420,629원 더 썼어요.", june))
+                    .isTrue();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @DisplayName("초과액을 그 카테고리에서 나간 돈처럼 쓰면 거절 — 기준선 판정기 X 문장")
+        @org.junit.jupiter.params.provider.ValueSource(
+                strings = {
+                    "6월은 가용예산 100만 원에서 356,901원을 초과해 총 1,356,901원을 썼어요. 기타 항목에서 420,629원이 나간 게 가장 컸는데, 다음 달에는 내역을 메모해봐요.",
+                    "기타 항목에서 420,629원이 나온 게 가장 크게 영향을 미쳤는데, 세부 내역을 꼭 메모해두는 게 좋을 것 같아요.",
+                    "다음 달은 기타 항목을 먼저 살펴보는 게 좋을 것 같은데, 금액이 420,629원으로 가장 크니까 내역을 분류해보세요."
+                })
+        void rejectsOverAsSpent(String text) {
+            assertThat(renderer.verifyMonthEndWording(text, june)).isFalse();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @DisplayName("초과액을 기준과의 차이로 쓰거나 실제 지출을 쓰면 통과")
+        @org.junit.jupiter.params.provider.ValueSource(
+                strings = {
+                    "6월은 가용예산 100만 원에서 356,901원을 초과해 총 1,356,901원을 썼어요. 기타는 평소보다 420,629원 더 썼어요.",
+                    "기타가 평소보다 420,629원 더 나온 게 가장 컸어요.",
+                    "기타에 이번 달 720,629원을 썼어요. 숙박여행을 89,800원 아낀 건 잘하셨어요."
+                })
+        void passes(String text) {
+            assertThat(renderer.verifyMonthEndWording(text, june)).isTrue();
+        }
+
+        /** 전체 초과 619,441원 중 식대 초과 비중이 식대 금액에 따라 정해지는 5월 재료. */
+        private FeedbackRenderer.MonthEndContext may(long foodOver) {
+            return new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 5),
+                    1_619_441,
+                    1_000_000,
+                    -619_441,
+                    List.of(
+                            new FeedbackRenderer.CategoryResult("식대", foodOver),
+                            new FeedbackRenderer.CategoryResult("숙박여행", 147_110)),
+                    List.of());
+        }
+
+        @Test
+        @DisplayName("'절반'은 그 카테고리의 실제 비중과 맞아야 한다 — 41%를 '절반 가까이'(J024)는 거절, 46%·56%는 통과")
+        void half() {
+            String near = "초과분의 절반 가까이가 식대에서 나왔는데, 외식이 잦았던 것 같아요.";
+            String over = "식대가 전체 초과분의 절반 이상을 차지했어요.";
+            assertThat(renderer.verifyMonthEndWording(near, may(251_818))).isFalse(); // 41%
+            assertThat(renderer.verifyMonthEndWording(near, may(285_000))).isTrue(); // 46%
+            assertThat(renderer.verifyMonthEndWording(over, may(251_818))).isFalse();
+            assertThat(renderer.verifyMonthEndWording(over, may(346_887))).isTrue(); // 56%
+            // 어느 카테고리의 비중인지 없으면 거절
+            assertThat(renderer.verifyMonthEndWording("초과분의 절반 가까이가 외식이었어요.", may(285_000)))
+                    .isFalse();
+        }
+
+        @Test
+        @DisplayName("아낀 금액이 우연히 다른 카테고리 초과액과 같아도 아낀 절이면 거절하지 않는다 — #177 기준선 J016")
+        void savingClauseNotOver() {
+            var july = new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 7),
+                    1_509_045,
+                    1_000_000,
+                    -509_045,
+                    List.of(
+                            new FeedbackRenderer.CategoryResult("식대", 287_423),
+                            new FeedbackRenderer.CategoryResult("정보통신", 30_000)),
+                    List.of(new FeedbackRenderer.CategoryResult("식료품", 30_000)));
+            assertThat(renderer.verifyMonthEndWording(
+                            "식대가 무려 287,423원이나 넘어서 전체 초과분의 절반 이상을 차지했는데, 식료품은 오히려 3만 원 아꼈으니 그 흐름을 살려봐요.", july))
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("재료에 없는 상쇄 어림·건수는 거절, 'X에서만'은 프롬프트로만 막는다")
+        void offsetCountAndOnly() {
+            // J002
+            assertThat(renderer.verifyMonthEndWording("식대에서 329,056원이 더 나오면서 절약분을 대부분 상쇄해버렸어요.", april))
+                    .isFalse();
+            // J014
+            assertThat(renderer.verifyMonthEndWording("식대에서 329,056원이 한 번에 더 나간 게 초과의 주원인이에요.", april))
+                    .isFalse();
+            // J005 — 판정기도 O·X가 갈린 강조 표현이고, 검사하면 "그 안에서만 쓰는 방식" 같은 제안까지 거절된다
+            assertThat(renderer.verifyMonthEndWording("식대에서만 329,056원이 더 나온 게 아쉬워요.", april))
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("재료에 전체 초과 중 비중을 주고, 100%를 넘으면 퍼센트 대신 말로 준다")
+        void prompt_share() {
+            LlmClient client = mock(LlmClient.class);
+            when(llmProvider.getIfAvailable()).thenReturn(client);
+            when(client.complete(anyString(), anyString())).thenReturn("결산이에요.");
+            renderer.renderMonthEnd(may(251_818));
+            renderer.renderMonthEnd(june);
+            var captor = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(client, times(2)).complete(anyString(), captor.capture());
+
+            assertThat(captor.getAllValues().get(0))
+                    .contains("- 식대: 예산보다 251,818원 더 씀 (전체 초과의 41%)")
+                    // 비중은 가장 큰 초과 카테고리에만 — 합이 100%를 넘어 LLM이 이유를 지어냈다 (#177 재측정 J019·J020)
+                    .contains("- 숙박여행: 예산보다 147,110원 더 씀\n");
+            assertThat(captor.getAllValues().get(1)).contains("평소보다 420,629원 더 씀 (이 카테고리 하나가 전체 초과보다 큼)");
+        }
+
+        @Test
+        @DisplayName("거절되면 이유를 붙여 다시 받는다")
+        void retriesWithHint() {
+            LlmClient client = mock(LlmClient.class);
+            when(llmProvider.getIfAvailable()).thenReturn(client);
+            when(client.complete(anyString(), anyString()))
+                    .thenReturn("기타 항목에서 420,629원이 나간 게 가장 컸어요.")
+                    .thenReturn("기타는 평소보다 420,629원 더 썼어요.");
+
+            FeedbackRenderer.Rendered r = renderer.renderMonthEnd(june);
+
+            assertThat(r.text()).isEqualTo("기타는 평소보다 420,629원 더 썼어요.");
+            var captor = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(client, times(2)).complete(anyString(), captor.capture());
+            assertThat(captor.getAllValues().get(1)).contains("[직전 답변이 거절된 이유: 결산 표현]");
         }
     }
 

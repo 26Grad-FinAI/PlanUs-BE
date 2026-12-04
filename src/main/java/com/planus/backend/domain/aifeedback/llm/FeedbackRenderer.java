@@ -142,6 +142,11 @@ public class FeedbackRenderer {
         [숫자·사실 규칙]
         - 이번 달 확정 지출과 가용예산을 비교해서 결산한다.
         - [초과 카테고리]에 '평소(직전 3개월 월평균)보다'로 적힌 카테고리는 예산이 따로 없다. '예산을 넘겼다'고 쓰지 말고 '평소보다 많이(적게) 썼다'고 쓴다.
+        - 카테고리의 '더 씀'·'덜 씀' 금액은 기준(예산·평소)과의 차이다. '기타에서 42만 원이 나갔다', '금액이 42만 원으로 가장 크다'처럼 그 카테고리에서 쓴 돈으로 쓰지 말고 '기타는 예산보다 42만 원 더 썼다'처럼 쓴다. 그 카테고리에서 쓴 돈을 말하려면 '실제 지출' 금액을 쓴다.
+        - 초과 카테고리가 둘 이상이면 'X에서만'처럼 한 카테고리만 넘은 것처럼 쓰지 않는다.
+        - 초과에서 차지하는 비중은 재료의 '전체 초과의 N%'를 따른다. 41%를 '절반 가까이'처럼 부풀리지 않는다. 절약분을 초과가 '대부분 상쇄'했다처럼 어림하지 않는다.
+        - 재료에 없는 과거 달과의 비교('이런 달은 흔치 않다', '지난달보다')는 쓰지 않는다.
+        - 결산 재료에는 거래 건수와 개별 거래가 없다. '한 번에', '한꺼번에'처럼 몇 건이었는지 지어내지 않는다.
         - 다음 달 개선할 것을 1가지만 구체적으로 제안한다. 제안에는 금액(원)이나 절약 효과를 붙이지 않는다 — 결산 데이터에 없는 절약 금액을 만들지 않는다.
         - 숫자는 주어진 값만 쓴다. 없는 사실을 만들지 않는다.
         - 금액은 제공된 숫자를 그대로 사용할 것. 임의로 반올림하거나 바꾸지 않는다.
@@ -298,6 +303,9 @@ public class FeedbackRenderer {
                     case "큰 부분" -> "'월말 초과의 큰 부분'은 [초과 예상 카테고리]의 '이번 달 큰 한 건' 금액에만 쓸 것. 이번 주 지출 합계를 쓰려면 '이번 주'라고 밝힐 것.";
                     case "평소 기준" -> "'평소'는 직전 4주 평균이다. 지난주와 비교한 금액에는 '지난주보다'라고 쓸 것.";
                     case "출력 형식" -> "마크다운 제목(#) 없이 문장만 쓰고, 단어 안에 영문·그리스 문자가 섞이지 않게 쓸 것.";
+                    case "결산 표현" ->
+                        "카테고리의 '더 씀' 금액은 '예산보다 N원 더 썼어요'처럼 기준과의 차이로 쓰고, 그 카테고리에서 나간 돈처럼 쓰지 말 것."
+                                + " 초과 카테고리가 여럿이면 'X에서만'이라고 쓰지 말고, 비중은 '전체 초과의 N%'대로 쓰고(41%를 '절반 가까이'라 하지 말 것) '대부분 상쇄' 같은 어림이나 '한 번에' 같은 건수는 쓰지 말 것.";
                     default -> "분석 재료와 맞지 않는 부분을 고칠 것.";
                 };
         return "\n\n[직전 답변이 거절된 이유: " + reason + "]\n" + fix + " 나머지 규칙은 그대로 지켜서 다시 작성해줘.";
@@ -331,18 +339,23 @@ public class FeedbackRenderer {
 
     private String callMonthEndWithRetry(LlmClient client, MonthEndContext c) {
         String user = monthEndUserPrompt(c);
+        String hint = "";
         for (int attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
-            String candidate = client.complete(MONTH_END_SYSTEM, user);
+            String candidate = client.complete(MONTH_END_SYSTEM, user + hint);
             if (candidate == null || candidate.isBlank()) {
                 break;
             }
-            if (verifyMonthEndNumbers(candidate, c)) {
+            String reason =
+                    !verifyMonthEndNumbers(candidate, c) ? "숫자" : !verifyMonthEndWording(candidate, c) ? "결산 표현" : null;
+            if (reason == null) {
                 return candidate;
             }
+            // 같은 프롬프트로 다시 부르면 같은 실수를 되풀이한다 — 이유를 붙인다 (#177)
+            hint = retryHint(reason);
             if (attempt < MAX_LLM_ATTEMPTS) {
-                log.warn("월말 LLM 숫자 불일치 — 재시도 {}/{}", attempt, MAX_LLM_ATTEMPTS - 1);
+                log.warn("월말 LLM {} 불일치 — 재시도 {}/{}", reason, attempt, MAX_LLM_ATTEMPTS - 1);
             } else {
-                log.warn("월말 LLM 숫자 불일치 — 템플릿 폴백 사용 ({}회 시도)", MAX_LLM_ATTEMPTS);
+                log.warn("월말 LLM {} 불일치 — 템플릿 폴백 사용 ({}회 시도)", reason, MAX_LLM_ATTEMPTS);
             }
         }
         return monthEndTemplate(c);
@@ -1572,6 +1585,72 @@ public class FeedbackRenderer {
         return verifyMonthEndNumbers(text, c, true);
     }
 
+    /** 초과액을 말하는 절임을 보이는 말 — '예산보다 N원 더', 'N원 초과', 'N원 넘게'. */
+    private static final Pattern OVER_WORD = Pattern.compile("초과|더|넘|보다|오버");
+
+    /** 아낀 금액을 말하는 절 — 절약액이 우연히 다른 카테고리 초과액과 같을 때 거절하지 않게 ("식료품은 3만 원 아꼈으니"). */
+    private static final Pattern SAVE_WORD = Pattern.compile("아끼|아꼈|아낀|절약|덜|적게");
+
+    /** 절 경계. 쉼표·마침표는 뒤에 공백이 올 때만 — "420,629원"의 쉼표에서 자르면 금액이 쪼개진다. */
+    private static final Pattern MONTH_END_CLAUSE = Pattern.compile("[,.!?](?=\\s|$)|는데|지만|면서");
+
+    /** 절약분을 초과가 '대부분' 상쇄했다는 어림 (#177 J002: 절약분을 전부 상쇄하고도 남았는데 '대부분 상쇄'). */
+    private static final Pattern OFFSET_GUESS = Pattern.compile("대부분\\s*상쇄|거의\\s*다\\s*상쇄");
+
+    private static final Pattern HALF_OVER = Pattern.compile("절반\\s*(?:이상|을\\s*넘|넘|을\\s*훌쩍|이\\s*넘)");
+    private static final Pattern HALF_NEAR = Pattern.compile("절반\\s*(?:가까|에\\s*가까|에\\s*조금\\s*못)|거의\\s*절반");
+
+    /** 결산 재료에 없는 거래 건수 (#177 J014: 의류신발 초과액을 '한 번에 나간'). */
+    private static final Pattern SINGLE_PAYMENT = Pattern.compile("한\\s*번에|한꺼번에");
+
+    /** 카테고리 초과액이 전체 초과에서 차지하는 비중. 전체가 초과가 아니면 -1. */
+    static double overShare(CategoryResult r, MonthEndContext c) {
+        return c.budgetDiffWon() < 0 ? (double) r.amountWon() / -c.budgetDiffWon() : -1;
+    }
+
+    /**
+     * 월말 결산 표현 검사 (#177). 기준선 30렌더에서 판정기가 X로 본 9건 중 8건을 잡고, 판정기가 O로 본 21건 중 4건을 거절한다(초과액을 '나왔다'로 쓴 1건,
+     * 재료에 없는 '한꺼번에' 1건, 41%를 '절반 가까이'로 쓴 2건 — 판정기는 같은 표현을 한 번은 X로 봤다).
+     *
+     * <ul>
+     *   <li>카테고리 초과액을 그 카테고리 지출액처럼 씀: 초과액이 있는 절에 초과·더·넘·보다가 없으면 거절 ("기타에서 420,629원이 나간 게 가장 컸는데")
+     *   <li>'절반'은 그 절에 나온 초과 카테고리의 실제 비중과 맞아야 한다 — 이상·넘: 50% 이상, 가까이: 45~50%, 그냥 절반: 45~55%
+     *   <li>재료에 없는 상쇄 어림('대부분 상쇄')과 건수('한 번에')
+     * </ul>
+     *
+     * <p>'X에서만'(초과 카테고리가 여럿일 때)은 프롬프트로만 막는다. "식대에서만 28만 원이 넘었다"는 강조로 읽혀 판정기도 O·X가 갈렸고, 검사하면 "그
+     * 안에서만 쓰는 방식" 같은 제안까지 거절했다.
+     */
+    boolean verifyMonthEndWording(String text, MonthEndContext c) {
+        if (OFFSET_GUESS.matcher(text).find() || SINGLE_PAYMENT.matcher(text).find()) return false;
+        for (String clause : MONTH_END_CLAUSE.split(text)) {
+            if (clause.contains("절반") && !halfMatches(clause, c)) return false;
+            if (OVER_WORD.matcher(clause).find() || SAVE_WORD.matcher(clause).find()) continue;
+            for (MoneyMention m : extractMoneyMentions(clause)) {
+                boolean overAmount = c.overspendCategories().stream()
+                        .anyMatch(r -> matches(m, r.amountWon()) && !matches(m, r.spentWon()));
+                if (overAmount) return false;
+            }
+        }
+        return true;
+    }
+
+    /** '절반' 표현이 그 절의 초과 카테고리 비중과 맞는지. 어느 카테고리인지 없으면 거절. */
+    private static boolean halfMatches(String clause, MonthEndContext c) {
+        List<CategoryResult> named = c.overspendCategories().stream()
+                .filter(r -> clause.contains(r.categoryName()))
+                .toList();
+        if (named.isEmpty()) return false;
+        for (CategoryResult r : named) {
+            double s = overShare(r, c);
+            boolean ok = HALF_OVER.matcher(clause).find()
+                    ? s >= 0.5
+                    : HALF_NEAR.matcher(clause).find() ? s >= 0.45 && s < 0.5 : s >= 0.45 && s <= 0.55;
+            if (!ok) return false;
+        }
+        return true;
+    }
+
     /** @see #verifyNumbers(String, FeedbackContext, boolean) */
     boolean verifyMonthEndNumbers(String text, MonthEndContext c, boolean allowManWonBracket) {
         Set<Long> allowed = new HashSet<>();
@@ -1580,9 +1659,13 @@ public class FeedbackRenderer {
         allowed.add(Math.abs(c.budgetDiffWon()));
         for (CategoryResult r : c.overspendCategories()) {
             allowed.add(r.amountWon());
+            if (r.spentWon() > 0) allowed.add(r.spentWon());
+            if (r.baseWon() > 0) allowed.add(r.baseWon());
         }
         for (CategoryResult r : c.savingCategories()) {
             allowed.add(r.amountWon());
+            if (r.spentWon() > 0) allowed.add(r.spentWon());
+            if (r.baseWon() > 0) allowed.add(r.baseWon());
         }
         return checkExtracted(text, allowed, allowManWonBracket);
     }
@@ -1705,28 +1788,49 @@ public class FeedbackRenderer {
         }
 
         if (!c.overspendCategories().isEmpty()) {
-            sb.append("\n[초과 카테고리]\n");
+            sb.append("\n[초과 카테고리 — '더 씀'은 기준보다 더 쓴 금액이지 그 카테고리 지출액이 아님]\n");
+            // 비중은 가장 큰 초과 카테고리에만 준다. 여럿에 주면 합이 100%를 넘고(아낀 카테고리가 전체 초과를 줄이므로) LLM이 "두 카테고리가 겹쳐서
+            // 100%를 넘는다"처럼 이유를 지어냈다 (#177 재측정 J019·J020)
+            boolean first = true;
             for (CategoryResult r : c.overspendCategories()) {
-                sb.append("- ")
-                        .append(r.categoryName())
-                        .append(r.vsUsual() ? ": 평소(직전 3개월 월평균)보다 +" : ": +")
-                        .append(exactWon(r.amountWon()))
-                        .append("\n");
+                appendMonthEndCategory(sb, r, "더 씀", first ? overShare(r, c) : -1);
+                first = false;
             }
         }
 
         if (!c.savingCategories().isEmpty()) {
             sb.append("\n[잘 아낀 카테고리]\n");
-            for (CategoryResult r : c.savingCategories()) {
-                sb.append("- ")
-                        .append(r.categoryName())
-                        .append(r.vsUsual() ? ": 평소(직전 3개월 월평균)보다 -" : ": -")
-                        .append(exactWon(r.amountWon()))
-                        .append("\n");
-            }
+            for (CategoryResult r : c.savingCategories()) appendMonthEndCategory(sb, r, "덜 씀", -1);
         }
 
         return sb.toString();
+    }
+
+    /**
+     * 결산 카테고리 한 줄. 기준·실제 지출·차이를 함께 주고 차이가 무엇인지 밝힌다 — "+420,629원"만 주면 LLM이 "기타에서 420,629원이 나갔다"처럼 초과액을
+     * 지출액으로 썼다 (#177 기준선 판정 X 9건 중 6건).
+     */
+    private static void appendMonthEndCategory(StringBuilder sb, CategoryResult r, String direction, double share) {
+        String base = r.vsUsual() ? "평소(직전 3개월 월평균)" : "예산";
+        sb.append("- ").append(r.categoryName()).append(": ");
+        if (r.spentWon() > 0 || r.baseWon() > 0) {
+            sb.append(base)
+                    .append(" ")
+                    .append(exactWon(r.baseWon()))
+                    .append(", 실제 지출 ")
+                    .append(exactWon(r.spentWon()))
+                    .append(" → ")
+                    .append(r.vsUsual() ? "평소보다 " : "예산보다 ");
+        } else {
+            sb.append(base).append("보다 ");
+        }
+        sb.append(exactWon(r.amountWon())).append(" ").append(direction);
+        // 비중을 주지 않으면 41%를 '절반 가까이'처럼 어림한다 (#177 J024)
+        // 다른 카테고리에서 아낀 만큼 전체 초과가 줄어 100%를 넘을 수 있다 — 그때 퍼센트는 오해를 부르므로 말로 준다
+        if (share >= 1) sb.append(" (이 카테고리 하나가 전체 초과보다 큼)");
+        else if (share > 0)
+            sb.append(" (전체 초과의 ").append(Math.round(share * 100)).append("%)");
+        sb.append("\n");
     }
 
     private String monthEndTemplate(MonthEndContext c) {
@@ -2126,8 +2230,17 @@ public class FeedbackRenderer {
             List<CategoryResult> overspendCategories,
             List<CategoryResult> savingCategories) {}
 
-    /** 카테고리별 결산 결과. {@code amountWon}은 항상 양수(초과/절약 절댓값). */
-    public record CategoryResult(String categoryName, long amountWon, boolean vsUsual) {
+    /**
+     * 카테고리별 결산 결과. {@code amountWon}은 항상 양수(초과/절약 절댓값).
+     *
+     * @param spentWon 이번 달 실제 지출 (모르면 0)
+     * @param baseWon 비교 기준 — 예산, {@code vsUsual}이면 직전 3개월 월평균 (모르면 0). 초과액만 주면 LLM이 초과액을 지출액처럼 쓴다 (#177)
+     */
+    public record CategoryResult(String categoryName, long amountWon, boolean vsUsual, long spentWon, long baseWon) {
+
+        public CategoryResult(String categoryName, long amountWon, boolean vsUsual) {
+            this(categoryName, amountWon, vsUsual, 0, 0);
+        }
 
         /** 예산과 비교한 결과. */
         public CategoryResult(String categoryName, long amountWon) {

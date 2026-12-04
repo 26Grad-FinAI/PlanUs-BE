@@ -111,6 +111,12 @@ class ProductionPathValidationTest {
                     .collect(Collectors.toSet()))
             .orElse(Set.of());
 
+    /**
+     * 월말 결산만 생성한다 ({@code LLM_MONTH_END_ONLY=1}). 월말 결산은 거래·예산만 보고 주간 피드백 이력에 의존하지 않으므로 주간 생성을 건너뛰어도 같은
+     * 입력이 된다 — 월말만 측정할 때 주간 호출 비용을 쓰지 않기 위해 (#177).
+     */
+    private static final boolean MONTH_END_ONLY = "1".equals(System.getenv("LLM_MONTH_END_ONLY"));
+
     @Test
     @Tag("llm")
     @DisplayName("주간·월말 피드백을 운영 서비스로 생성하고 숫자 후검증 집계")
@@ -146,7 +152,7 @@ class ProductionPathValidationTest {
             LlmClient routed = (system, user) -> current[0].wrap(raw).complete(system, user);
             AiFeedbackService service = store.service(routed);
 
-            for (int week = firstWeek(); ; week++) {
+            for (int week = firstWeek(); !MONTH_END_ONLY; week++) {
                 LocalDate weekEnd = firstMonday.plusWeeks(week).minusDays(1);
                 if (weekEnd.isAfter(dataEnd)) break;
                 if (!LLM_WEEKS.isEmpty() && !LLM_WEEKS.contains(week)) continue;
@@ -175,7 +181,7 @@ class ProductionPathValidationTest {
         System.out.printf("임의 예산(예산 파일에 없는 달) 주차: %s%n", syntheticWeeks);
         weekly.print("[운영 경로] 주간 피드백 (반복 " + LLM_REPEAT + "회)");
         monthly.print("[운영 경로] 월말 결산 (반복 " + LLM_REPEAT + "회)");
-        assertThat(weekly.renders()).isGreaterThan(0);
+        assertThat(MONTH_END_ONLY ? monthly.renders() : weekly.renders()).isGreaterThan(0);
     }
 
     @Test
