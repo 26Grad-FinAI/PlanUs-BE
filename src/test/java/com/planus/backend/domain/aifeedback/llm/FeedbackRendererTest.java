@@ -2070,6 +2070,52 @@ class FeedbackRendererTest {
             assertThat(renderer.verifyFormat("FBS 출금과 GS25 결제가 많았어요.")).isTrue();
             assertThat(renderer.verifyFormat("기타 지출이 1위예요. #1 원인은 기타예요.")).isTrue();
         }
+
+        /** #170 A 8주차 r3 — 검증을 모두 통과해 사용자 문구로 나간 응답. */
+        private static final String LEAKED = "이번 주는 610,490원을 써서 평소보다 299,049원 많았어요. 남은 2일 동안은 충동 지출을 최대한 忍耐하고,"
+                + " 다음 달엔 식대 예산을 조정해보는 게 좋을 것 같아요.\n\n---\n\n죄송해요, 한자가 들어갔네요. 다시 쓸게요.\n\n"
+                + "이번 주는 610,490원을 써서 평소보다 299,049원 많았어요.";
+
+        @Test
+        @DisplayName("한자, 줄바꿈·구분선, 사과·다시 쓰기 혼잣말은 거절 (#175)")
+        void format_rejectsCjkLineBreaksAndMetaTalk() {
+            assertThat(renderer.verifyFormat(LEAKED)).isFalse();
+            // 각각 따로
+            assertThat(renderer.verifyFormat("남은 2일 동안은 충동 지출을 최대한 忍耐해봐요.")).isFalse();
+            assertThat(renderer.verifyFormat("セール 때문에 산 옷이 컸어요.")).isFalse();
+            assertThat(renderer.verifyFormat("이번 주는 18만 원을 썼어요.\n식대가 가장 컸어요.")).isFalse();
+            assertThat(renderer.verifyFormat("죄송해요, 다시 정리하면 이번 주는 18만 원을 썼어요.")).isFalse();
+            assertThat(renderer.verifyFormat("이번 주는 18만 원을 썼어요. 다시 쓸게요.")).isFalse();
+            // 앞뒤 공백·줄바꿈은 형식 문제가 아니다
+            assertThat(renderer.verifyFormat("\n이번 주는 18만 원을 썼어요.\n")).isTrue();
+            // 정상 문장의 '다시'는 막지 않는다
+            assertThat(renderer.verifyFormat("다음 달엔 식대 예산을 다시 세워보면 좋겠어요.")).isTrue();
+        }
+
+        @Test
+        @DisplayName("월말 결산도 형식이 깨지면 다시 받는다 (#175)")
+        void monthEnd_retriesOnBrokenFormat() {
+            LlmClient client = mock(LlmClient.class);
+            when(llmProvider.getIfAvailable()).thenReturn(client);
+            when(client.complete(anyString(), anyString()))
+                    .thenReturn("이번 달은 지출을 忍耐하며 보냈어요.")
+                    .thenReturn("이번 달 결산이에요.");
+
+            FeedbackRenderer.Rendered r = renderer.renderMonthEnd(new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 3), 1_940_547, 1_000_000, -940_547, List.of(), List.of()));
+
+            assertThat(r.text()).isEqualTo("이번 달 결산이에요.");
+            verify(client, times(2)).complete(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("재시도 이유가 새 형식 규칙을 알려준다 (#175)")
+        void format_retryHint() {
+            assertThat(FeedbackRenderer.retryHint("출력 형식"))
+                    .contains("줄바꿈")
+                    .contains("한자")
+                    .contains("다시 쓸게요");
+        }
     }
 
     private static FeedbackContextBuilder contextBuilder() {
