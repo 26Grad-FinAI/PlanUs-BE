@@ -304,7 +304,9 @@ public class FeedbackRenderer {
                                 + " 말한다면 그 거래를 날짜나 금액으로 밝히고, 같은 문장이나 다음 문장에서 금액 없이 '이런 소비는 다음엔 줄여가는 게 좋겠어요'처럼 줄이자고 말할 것."
                                 + " 충동·후회를 저축 목표에서 멀어지는 금액의 원인으로 잇지 말 것.";
                     case "평소 기준" -> "'평소'는 직전 4주 평균이다. 지난주와 비교한 금액에는 '지난주보다'라고 쓸 것.";
-                    case "출력 형식" -> "마크다운 제목(#) 없이 문장만 쓰고, 단어 안에 영문·그리스 문자가 섞이지 않게 쓸 것.";
+                    case "출력 형식" ->
+                        "마크다운 제목(#)·구분선 없이 줄바꿈 없는 한 문단으로 쓰고, 한자·일본 문자나 단어 안에 섞인 영문·그리스 문자가 없게 쓸 것."
+                                + " 사과하거나 '다시 쓸게요' 같은 말 없이 피드백 문장만 쓸 것.";
                     default -> "분석 재료와 맞지 않는 부분을 고칠 것.";
                 };
         return "\n\n[직전 답변이 거절된 이유: " + reason + "]\n" + fix + " 나머지 규칙은 그대로 지켜서 다시 작성해줘.";
@@ -344,13 +346,15 @@ public class FeedbackRenderer {
             if (candidate == null || candidate.isBlank()) {
                 break;
             }
-            if (verifyMonthEndNumbers(candidate, c)) {
+            // 월말도 사용자에게 그대로 나가므로 형식을 본다 (#175)
+            String reason = !verifyMonthEndNumbers(candidate, c) ? "숫자" : !verifyFormat(candidate) ? "출력 형식" : null;
+            if (reason == null) {
                 return candidate;
             }
             if (attempt < MAX_LLM_ATTEMPTS) {
-                log.warn("월말 LLM 숫자 불일치 — 재시도 {}/{}", attempt, MAX_LLM_ATTEMPTS - 1);
+                log.warn("월말 LLM {} 불일치 — 재시도 {}/{}", reason, attempt, MAX_LLM_ATTEMPTS - 1);
             } else {
-                log.warn("월말 LLM 숫자 불일치 — 템플릿 폴백 사용 ({}회 시도)", MAX_LLM_ATTEMPTS);
+                log.warn("월말 LLM {} 불일치 — 템플릿 폴백 사용 ({}회 시도)", reason, MAX_LLM_ATTEMPTS);
             }
         }
         return monthEndTemplate(c);
@@ -745,8 +749,24 @@ public class FeedbackRenderer {
     /** 한글 단어 안에 섞인 라틴 문자("카테go리") 또는 그리스 문자 — 생성 중 깨진 출력 (#140 J153). */
     private static final Pattern GARBLED = Pattern.compile("[가-힣][A-Za-z]+[가-힣]|[\\u0370-\\u03FF]");
 
+    /** 한자·일본 문자 (#175: "충동 지출을 최대한 忍耐하고"). */
+    private static final Pattern CJK =
+            Pattern.compile("[\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF]");
+
+    /** 응답을 고쳐 쓰겠다는 LLM의 혼잣말 (#175: "죄송해요, 한자가 들어갔네요. 다시 쓸게요."). */
+    private static final Pattern META_TALK = Pattern.compile("죄송|다시\\s*(?:쓸게|써\\s*볼게|작성할게|작성해\\s*볼게)");
+
+    /**
+     * 사용자에게 그대로 보이면 안 되는 출력. 프롬프트는 주간·월말 모두 "줄바꿈 없이 한 문단"을 요구하므로 줄바꿈도 거절한다 — #175 사례는 한자 문장 뒤에 빈 줄,
+     * '---', 사과, 다시 쓴 피드백이 이어졌다.
+     */
     boolean verifyFormat(String text) {
-        return !MARKDOWN_HEADING.matcher(text).find() && !GARBLED.matcher(text).find();
+        String t = text.strip();
+        return !MARKDOWN_HEADING.matcher(t).find()
+                && !GARBLED.matcher(t).find()
+                && !CJK.matcher(t).find()
+                && t.indexOf('\n') < 0
+                && !META_TALK.matcher(t).find();
     }
 
     /**
