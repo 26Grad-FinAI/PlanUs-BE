@@ -855,9 +855,9 @@ class FeedbackRendererTest {
                     List.of(new FeedbackRenderer.CategoryResult("기타", 150_000, true)),
                     List.of(new FeedbackRenderer.CategoryResult("식대", 40_000))));
             var captor = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(client).complete(anyString(), captor.capture());
+            verify(client, atLeastOnce()).complete(anyString(), captor.capture());
 
-            assertThat(captor.getValue())
+            assertThat(captor.getAllValues().get(0))
                     .contains("- 기타: 평소(직전 3개월 월평균)보다 150,000원 더 씀")
                     .contains("- 식대: 예산보다 40,000원 덜 씀");
         }
@@ -2282,9 +2282,9 @@ class FeedbackRendererTest {
             when(client.complete(anyString(), anyString())).thenReturn("6월 결산이에요.");
             renderer.renderMonthEnd(june);
             var captor = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(client).complete(anyString(), captor.capture());
+            verify(client, atLeastOnce()).complete(anyString(), captor.capture());
 
-            assertThat(captor.getValue())
+            assertThat(captor.getAllValues().get(0))
                     .contains("'더 씀'은 기준보다 더 쓴 금액이지 그 카테고리 지출액이 아님")
                     .contains("- 기타: 평소(직전 3개월 월평균) 300,000원, 실제 지출 720,629원 → 평소보다 420,629원 더 씀")
                     .contains("- 숙박여행: 예산 100,000원, 실제 지출 10,200원 → 예산보다 89,800원 덜 씀");
@@ -2326,12 +2326,14 @@ class FeedbackRendererTest {
                     -619_441,
                     List.of(
                             new FeedbackRenderer.CategoryResult("식대", foodOver),
-                            new FeedbackRenderer.CategoryResult("숙박여행", 147_110)),
+                            new FeedbackRenderer.CategoryResult("숙박여행", 147_110),
+                            // 5월의 나머지 초과 카테고리 7개(217,513원)를 하나로 — 식대 251,818원이면 초과합 616,441원의 41%
+                            new FeedbackRenderer.CategoryResult("기타", 217_513)),
                     List.of());
         }
 
         @Test
-        @DisplayName("'절반'은 그 카테고리의 실제 비중과 맞아야 한다 — 41%를 '절반 가까이'(J024)는 거절, 46%·56%는 통과")
+        @DisplayName("'절반'은 그 카테고리의 실제 비중(순초과 기준)과 맞아야 한다 — 41%를 '절반 가까이'(J024)는 거절, 46%·56%는 통과")
         void half() {
             String near = "초과분의 절반 가까이가 식대에서 나왔는데, 외식이 잦았던 것 같아요.";
             String over = "식대가 전체 초과분의 절반 이상을 차지했어요.";
@@ -2411,21 +2413,115 @@ class FeedbackRendererTest {
         }
 
         @Test
-        @DisplayName("재료에 전체 초과 중 비중을 주고, 100%를 넘으면 퍼센트 대신 말로 준다")
+        @DisplayName("비중(순초과 기준)은 가장 큰 카테고리에만, 초과합 30% 이상은 퍼센트 없이 언급 표시 (#179)")
         void prompt_share() {
             LlmClient client = mock(LlmClient.class);
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("결산이에요.");
             renderer.renderMonthEnd(may(251_818));
-            renderer.renderMonthEnd(june);
             var captor = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(client, times(2)).complete(anyString(), captor.capture());
+            verify(client, atLeastOnce()).complete(anyString(), captor.capture());
 
             assertThat(captor.getAllValues().get(0))
-                    .contains("- 식대: 예산보다 251,818원 더 씀 (전체 초과의 41%)")
-                    // 비중은 가장 큰 초과 카테고리에만 — 합이 100%를 넘어 LLM이 이유를 지어냈다 (#177 재측정 J019·J020)
+                    .contains("- 식대: 예산보다 251,818원 더 씀 (전체 초과의 41%) — 가장 큼, 다음 달 행동은 이 카테고리로\n")
+                    // 초과합 616,441원의 35% — 언급 표시만, 퍼센트는 주지 않는다 (#179 D: '초과분의 N%'로 줄여 써 순초과의 N%로 읽혔다)
+                    .contains("- 기타: 예산보다 217,513원 더 씀 — 본문에서 함께 언급\n")
                     .contains("- 숙박여행: 예산보다 147,110원 더 씀\n");
-            assertThat(captor.getAllValues().get(1)).contains("평소보다 420,629원 더 씀 (이 카테고리 하나가 전체 초과보다 큼)");
+
+            // 순초과보다 크면 퍼센트 대신 말로
+            LlmClient c2 = mock(LlmClient.class);
+            when(llmProvider.getIfAvailable()).thenReturn(c2);
+            when(c2.complete(anyString(), anyString())).thenReturn("결산이에요.");
+            renderer.renderMonthEnd(june);
+            var cap2 = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(c2, atLeastOnce()).complete(anyString(), cap2.capture());
+            assertThat(cap2.getAllValues().get(0)).contains("평소보다 420,629원 더 씀 (이 카테고리 하나가 전체 초과보다 큼)");
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @DisplayName("다음 달 행동에 이번 달 금액을 다음 달 목표·한도로 쓰면 거절 — #179 D' 사람 판정 X 4건")
+        @org.junit.jupiter.params.provider.ValueSource(
+                strings = {
+                    "3월엔 의류신발 구매 전에 이번 달 예산 45,600원을 먼저 확인하고 그 안에서 살 것만 고르는 걸 해보세요.",
+                    "다음 달은 식대를 820,550원보다 줄이는 게 우선인데, 외식 횟수를 주 단위로 미리 정해두고 그 안에서만 쓰는 방식으로 시작해보세요.",
+                    "6월에는 식대를 391,000원 안쪽으로 맞추는 걸 목표로, 외식 전에 이번 달 식대 잔액을 먼저 확인하는 습관을 들여보는 게 좋을 것 같아요.",
+                    "7월에는 기타 항목에서 뭔가 샀을 때 바로 메모해두는 습관을 들여서, 월말에 758,029원이 어디서 나왔는지 카테고리를 나눠볼 수 있게 해보세요.",
+                    "8월에는 외식 빈도를 줄이는 것부터 시작해보는 게 좋을 것 같아요 — 식대 예산인 35만 500원 안에서 한 주 단위로 쪼개서 관리하면 초과가 쌓이기 전에 잡기 쉬워요."
+                })
+        void rejectsNextMonthTargetAmount(String action) {
+            assertThat(renderer.verifyMonthEndActionAmount("이번 달은 예산을 넘겼어요. " + action))
+                    .isFalse();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @DisplayName("이번 달 금액임을 밝히고 근거로 쓰거나 행동 앞에서 말하면 통과 — 사람 판정 O")
+        @org.junit.jupiter.params.provider.ValueSource(
+                strings = {
+                    "3월에는 의류신발 구매 전에 이번 달 199,900원 쓴 걸 한번 떠올리고, 한 달에 살 아이템 수를 미리 정해두는 방식을 써보세요.",
+                    "다음 달은 식대 예산을 현실적으로 다시 설정해 보는 게 좋을 것 같아요 — 현재 예산 388,400원인데 실제로 820,550원을 쓰고 있으니, 먼저 한 달치 식비 패턴을 살펴보세요.",
+                    "7월엔 기타 항목에 쓴 758,029원이 무엇인지 세부 내역을 카테고리별로 나눠보고, 그 중 고정·변동 지출을 분리해서 관리해 보는 게 좋을 것 같아요.",
+                    "다음 달은 기타 카테고리에서 나간 758,029원이 어떤 항목들로 구성됐는지 먼저 세분화해서 기록해 두세요.",
+                    "식대가 예산보다 251,818원 더 나온 만큼, 6월엔 외식 횟수나 금액에 간단한 기준을 하나 잡아두는 게 좋을 것 같아요.",
+                    "3월엔 옷을 사기 전에 장바구니에 하루 담아두세요."
+                })
+        void allowsThisMonthAmount(String action) {
+            assertThat(renderer.verifyMonthEndActionAmount("이번 달은 예산을 넘겼어요. " + action))
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("결산 대상 — 초과합 30% 이상은 본문에서, 가장 큰 카테고리는 마지막 문장(다음 달 행동)에서 다룬다 (#179 블라인드 판정 2월 6건)")
+        void coverage() {
+            var feb = new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 2),
+                    1_214_040,
+                    1_000_000,
+                    -214_040,
+                    List.of(
+                            new FeedbackRenderer.CategoryResult("의류신발", 154_300, false, 199_900, 45_600),
+                            new FeedbackRenderer.CategoryResult("식대", 97_814, false, 449_514, 351_700),
+                            new FeedbackRenderer.CategoryResult("기타", 78_631, false, 466_931, 388_300),
+                            new FeedbackRenderer.CategoryResult("교통", 14_300, false, 32_300, 18_000)),
+                    List.of());
+            String head = "2월은 예산보다 214,040원 초과했어요. 의류신발이 예산보다 154,300원 더 나가 초과의 대부분이었어요. ";
+            // 사람이 틀렸다고 본 형태: 행동이 기타로 감
+            assertThat(renderer.verifyMonthEndCoverage(head + "3월엔 기타 항목 지출을 월초에 한번 훑어보세요. 🙂", feb))
+                    .isFalse();
+            assertThat(renderer.verifyMonthEndCoverage(head + "3월엔 옷을 사기 전에 장바구니에 하루 담아두세요. 🙂", feb))
+                    .isTrue();
+            // 행동 뒤에 칭찬을 붙여도 행동 문장('N월엔')을 본다 (#177 A 6월 — 사람 판정 O)
+            assertThat(renderer.verifyMonthEndCoverage(
+                            head + "3월엔 옷을 사기 전에 장바구니에 하루 담아두세요. 식대를 예산 안에서 쓴 건 잘하셨어요.", feb))
+                    .isTrue();
+            assertThat(renderer.verifyMonthEndCoverage(head + "3월엔 기타 지출을 메모해 보세요. 식대를 예산 안에서 쓴 건 잘하셨어요.", feb))
+                    .isFalse();
+            // 초과합 30% 이상(4월 식대 52%, 기타 38%)인 기타를 본문에서 빠뜨리면 거절
+            var apr = new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 4),
+                    1_345_715,
+                    1_000_000,
+                    -345_715,
+                    List.of(
+                            new FeedbackRenderer.CategoryResult("식대", 329_056),
+                            new FeedbackRenderer.CategoryResult("기타", 238_449),
+                            new FeedbackRenderer.CategoryResult("오락문화", 64_100)),
+                    List.of());
+            assertThat(renderer.verifyMonthEndCoverage("식대가 예산보다 329,056원 더 나갔어요. 5월엔 외식 횟수를 정해보세요.", apr))
+                    .isFalse();
+            assertThat(renderer.verifyMonthEndCoverage(
+                            "식대와 기타가 예산보다 각각 329,056원, 238,449원 더 나갔어요. 5월엔 외식 횟수를 정해보세요.", apr))
+                    .isTrue();
+            // 초과 카테고리가 없으면 검사하지 않는다
+            assertThat(renderer.verifyMonthEndCoverage(
+                            "이번 달은 예산 안에서 썼어요.",
+                            new FeedbackRenderer.MonthEndContext(
+                                    java.time.YearMonth.of(2026, 4),
+                                    900_000,
+                                    1_000_000,
+                                    100_000,
+                                    List.of(),
+                                    List.of())))
+                    .isTrue();
         }
 
         @Test

@@ -677,14 +677,19 @@ public class AiFeedbackService {
             long budget = entry.getValue();
             boolean vsUsual = budget <= 0;
             if (vsUsual) {
-                budget = usualMonthlyTotal(history, monthStart, cat);
-                if (budget <= 0) continue; // 평소를 알 수 없으면 판정하지 않는다
+                long usual = usualMonthlyTotal(history, monthStart, cat);
+                // 평소를 알 수 없으면 예산 0원과 비교한다. 빼면 재료의 카테고리 합이 전체 초과와 맞지 않는다 — #179 3월 보건 341,900원이 빠져
+                // 초과 940,547원 중 35만 원의 출처가 재료에 없었다 (가입 초기 사용자에게 가장 흔하다)
+                if (usual > 0) budget = usual;
+                else vsUsual = false;
             }
             long actual = catActual.getOrDefault(cat, 0L);
             long diff = actual - budget;
             if (diff > 0) {
                 overspend.add(new CategoryResult(Categories.name(cat), diff, vsUsual, actual, budget));
-            } else if (diff < 0 && actual > 0) {
+            } else if (diff < 0) {
+                // 한 푼도 안 쓰고 남긴 예산도 넣는다 — #179 6월 지출 0원 카테고리 4개(70,100원)가 빠져 기타 초과 420,629원과 전체 초과
+                // 356,901원이 맞지 않아 보였다
                 savings.add(new CategoryResult(Categories.name(cat), -diff, vsUsual, actual, budget));
             }
         }

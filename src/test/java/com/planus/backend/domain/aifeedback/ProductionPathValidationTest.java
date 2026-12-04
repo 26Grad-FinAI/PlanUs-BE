@@ -84,8 +84,33 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProductionPathValidationTest {
 
     private static final long USER_ID = 1L;
-    private static final long MONTHLY_INCOME = 1_200_000L;
-    private static final long SAVINGS_GOAL = 200_000L;
+    /**
+     * 프로필 금액. 기본은 가용예산 100만 원(소득 120만, 고정 0, 저축 20만). {@code LLM_PROFILE=소득,고정지출,저축목표}로 바꿀 수 있다 — AI 예산
+     * 서버로 받은 예산({@code LLM_BUDGETS_FILE})은 그 서버에 보낸 프로필의 가용예산에 맞춰 배분되므로, 같은 프로필로 측정해야 앞뒤가 맞는다 (#179).
+     */
+    private static final long[] PROFILE = Optional.ofNullable(System.getenv("LLM_PROFILE"))
+            .filter(v -> !v.isBlank())
+            .map(v -> Arrays.stream(v.split(","))
+                    .mapToLong(s -> Long.parseLong(s.trim()))
+                    .toArray())
+            .orElse(new long[] {1_200_000L, 0L, 200_000L});
+
+    private static final long MONTHLY_INCOME = PROFILE[0];
+    private static final long FIXED_EXPENSES = PROFILE[1];
+    private static final long SAVINGS_GOAL = PROFILE[2];
+
+    /** {@code budgets.csv}에 더하거나 덮어쓸 예산 파일(같은 열). AI 예산 서버로 받은 달을 넣는다 (#179, {@link AiBudgetFetchTool}). */
+    private static final String BUDGETS_FILE = System.getenv("LLM_BUDGETS_FILE");
+
+    /** 월말 결산을 만들 달 ({@code LLM_MONTHS=2026-08,2026-09}). 비우면 예산이 있는 모든 달. */
+    private static final Set<YearMonth> LLM_MONTHS = Optional.ofNullable(System.getenv("LLM_MONTHS"))
+            .filter(v -> !v.isBlank())
+            .map(v -> Arrays.stream(v.split(","))
+                    .map(String::trim)
+                    .map(YearMonth::parse)
+                    .collect(Collectors.toSet()))
+            .orElse(Set.of());
+
     private static final int FIRST_WEEK = 17;
     private static final LocalDate DATA_START = LocalDate.of(2026, 2, 1);
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy.MM.dd");
@@ -168,6 +193,7 @@ class ProductionPathValidationTest {
             if (!LLM_WEEKS.isEmpty() && !MONTH_END_ONLY) continue; // 월말 전용이면 주차 필터는 무시한다
             for (YearMonth ym : realBudgets.keySet()) {
                 if (ym.atEndOfMonth().isAfter(dataEnd)) continue;
+                if (!LLM_MONTHS.isEmpty() && !LLM_MONTHS.contains(ym)) continue;
                 current[0] = monthly;
                 monthly.begin();
                 Optional<AiFeedback> fb = service.generateMonthEnd(USER_ID, ym);
@@ -454,6 +480,53 @@ class ProductionPathValidationTest {
         return m;
     }
 
+    /**
+     * 월말 재료의 카테고리 합이 예산 대비 초과와 맞는다 (#179). 평소를 모르는 예산 0원 카테고리(3월 보건 341,900원)와 지출 0원으로 남긴 예산(6월
+     * 70,100원)이 재료에서 빠져, 초과 카테고리만으로 전체 초과를 설명할 수 없었다. 평소 대비로 비교한 카테고리가 있는 달은 기준이 달라 합이 맞지 않으므로
+     * 뺀다.
+     */
+    @Test
+    @DisplayName("[월말 재료] 예산 기준 카테고리의 '더 씀' − '덜 씀' 합이 예산 대비 초과와 같다")
+    void monthEndMaterial_reconciles() throws Exception {
+        List<Expense> expenses = loadTransactions();
+        LocalDate dataEnd = expenses.stream()
+                .map(Expense::getDate)
+                .max(Comparator.naturalOrder())
+                .orElseThrow();
+        Map<YearMonth, Map<Integer, Long>> real = loadBudgets();
+        Map<YearMonth, String> prompts = new LinkedHashMap<>();
+        YearMonth[] cur = {null};
+        LlmClient fake = (system, user) -> {
+            prompts.putIfAbsent(cur[0], user);
+            return "결산이에요.";
+        };
+        AiFeedbackService service = new Store(expenses, withDefaultBudgets(real, dataEnd)).service(fake);
+        java.util.regex.Pattern line =
+                java.util.regex.Pattern.compile("- \\S+: 예산 [\\d,]+원, 실제 지출 [\\d,]+원 → 예산보다 ([\\d,]+)원 (더|덜) 씀");
+        java.util.regex.Pattern total = java.util.regex.Pattern.compile("예산 대비 (초과|절약): ([\\d,]+)원");
+        int checked = 0;
+        for (YearMonth ym : real.keySet()) {
+            if (ym.atEndOfMonth().isAfter(dataEnd)) continue;
+            cur[0] = ym;
+            service.generateMonthEnd(USER_ID, ym);
+            String p = prompts.get(ym);
+            if (p == null || p.contains("평소(직전 3개월 월평균)")) continue;
+            long sum = 0;
+            for (var m = line.matcher(p); m.find(); )
+                sum += (m.group(2).equals("더") ? 1 : -1)
+                        * Long.parseLong(m.group(1).replace(",", ""));
+            var t = total.matcher(p);
+            assertThat(t.find()).isTrue();
+            long expected = (t.group(1).equals("초과") ? 1 : -1)
+                    * Long.parseLong(t.group(2).replace(",", ""));
+            assertThat(sum).as("%s 재료의 카테고리 합", ym).isEqualTo(expected);
+            checked++;
+        }
+        assertThat(prompts.get(YearMonth.of(2026, 3))).contains("- 보건: 예산 0원, 실제 지출 341,900원 → 예산보다 341,900원 더 씀");
+        assertThat(prompts.get(YearMonth.of(2026, 6))).contains("- 교통: 예산 28,000원, 실제 지출 0원 → 예산보다 28,000원 덜 씀");
+        assertThat(checked).isGreaterThanOrEqualTo(2);
+    }
+
     @Test
     @DisplayName("[스모크] 가짜 LLM으로 운영 경로 조립 확인 — 35주차 프롬프트에 운영 정의 데이터가 들어감")
     void productionPath_smoke() throws Exception {
@@ -509,7 +582,11 @@ class ProductionPathValidationTest {
                     .thenReturn(Optional.of(UserAccount.builder()
                             .id(USER_ID)
                             .monthlyIncome(MONTHLY_INCOME)
-                            .monthlyFixedExpenses(List.of())
+                            .monthlyFixedExpenses(
+                                    FIXED_EXPENSES > 0
+                                            ? List.of(new com.planus.backend.domain.user.dto.FixedExpenseItem(
+                                                    "고정지출", FIXED_EXPENSES))
+                                            : List.of())
                             .monthlySavingsGoal(SAVINGS_GOAL)
                             .build()));
 
@@ -530,7 +607,7 @@ class ProductionPathValidationTest {
                         .id((long) (ym.getYear() * 100 + ym.getMonthValue()))
                         .userId(USER_ID)
                         .yearMonth(ym.atDay(1))
-                        .totalBudget(MONTHLY_INCOME - SAVINGS_GOAL)
+                        .totalBudget(MONTHLY_INCOME - FIXED_EXPENSES - SAVINGS_GOAL)
                         .build());
             });
             when(budgetRepo.existsByUserIdAndYearMonth(eq(USER_ID), any()))
@@ -654,7 +731,7 @@ class ProductionPathValidationTest {
     private static Map<YearMonth, Map<Integer, Long>> withDefaultBudgets(
             Map<YearMonth, Map<Integer, Long>> real, LocalDate dataEnd) {
         Map<YearMonth, Map<Integer, Long>> filled = new LinkedHashMap<>(real);
-        long each = (MONTHLY_INCOME - SAVINGS_GOAL) / 10;
+        long each = (MONTHLY_INCOME - FIXED_EXPENSES - SAVINGS_GOAL) / 10;
         for (YearMonth ym = YearMonth.from(DATA_START); !ym.isAfter(YearMonth.from(dataEnd)); ym = ym.plusMonths(1)) {
             if (filled.containsKey(ym)) continue;
             Map<Integer, Long> m = new java.util.HashMap<>();
@@ -694,9 +771,16 @@ class ProductionPathValidationTest {
     }
 
     private static Map<YearMonth, Map<Integer, Long>> loadBudgets() throws Exception {
+        Map<YearMonth, Map<Integer, Long>> result = readBudgets(new InputStreamReader(Objects.requireNonNull(
+                ProductionPathValidationTest.class.getResourceAsStream("/testdata/budgets.csv"))));
+        if (BUDGETS_FILE != null && !BUDGETS_FILE.isBlank())
+            result.putAll(readBudgets(java.nio.file.Files.newBufferedReader(java.nio.file.Path.of(BUDGETS_FILE))));
+        return result;
+    }
+
+    private static Map<YearMonth, Map<Integer, Long>> readBudgets(java.io.Reader reader) throws Exception {
         Map<YearMonth, Map<Integer, Long>> result = new LinkedHashMap<>();
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(Objects.requireNonNull(
-                ProductionPathValidationTest.class.getResourceAsStream("/testdata/budgets.csv"))))) {
+        try (BufferedReader br = new BufferedReader(reader)) {
             br.readLine();
             String line;
             while ((line = br.readLine()) != null) {
