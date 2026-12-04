@@ -165,7 +165,7 @@ class ProductionPathValidationTest {
                     if (!realBudgets.containsKey(YearMonth.from(weekEnd))) syntheticWeeks.add(week);
                 }
             }
-            if (!LLM_WEEKS.isEmpty()) continue;
+            if (!LLM_WEEKS.isEmpty() && !MONTH_END_ONLY) continue; // 월말 전용이면 주차 필터는 무시한다
             for (YearMonth ym : realBudgets.keySet()) {
                 if (ym.atEndOfMonth().isAfter(dataEnd)) continue;
                 current[0] = monthly;

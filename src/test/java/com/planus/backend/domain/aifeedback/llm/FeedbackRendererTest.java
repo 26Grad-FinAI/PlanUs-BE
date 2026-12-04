@@ -2070,6 +2070,180 @@ class FeedbackRendererTest {
             assertThat(renderer.verifyFormat("FBS 출금과 GS25 결제가 많았어요.")).isTrue();
             assertThat(renderer.verifyFormat("기타 지출이 1위예요. #1 원인은 기타예요.")).isTrue();
         }
+
+        /** #170 A 8주차 r3 — 검증을 모두 통과해 사용자 문구로 나간 응답. */
+        private static final String LEAKED = "이번 주는 610,490원을 써서 평소보다 299,049원 많았어요. 남은 2일 동안은 충동 지출을 최대한 忍耐하고,"
+                + " 다음 달엔 식대 예산을 조정해보는 게 좋을 것 같아요.\n\n---\n\n죄송해요, 한자가 들어갔네요. 다시 쓸게요.\n\n"
+                + "이번 주는 610,490원을 써서 평소보다 299,049원 많았어요.";
+
+        @Test
+        @DisplayName("한자, 줄바꿈·구분선, 사과·다시 쓰기 혼잣말은 거절 (#175)")
+        void format_rejectsCjkLineBreaksAndMetaTalk() {
+            assertThat(renderer.verifyFormat(LEAKED)).isFalse();
+            // 각각 따로
+            assertThat(renderer.verifyFormat("남은 2일 동안은 충동 지출을 최대한 忍耐해봐요.")).isFalse();
+            assertThat(renderer.verifyFormat("セール 때문에 산 옷이 컸어요.")).isFalse();
+            assertThat(renderer.verifyFormat("이번 주는 18만 원을 썼어요.\n식대가 가장 컸어요.")).isFalse();
+            assertThat(renderer.verifyFormat("죄송해요, 다시 정리하면 이번 주는 18만 원을 썼어요.")).isFalse();
+            assertThat(renderer.verifyFormat("이번 주는 18만 원을 썼어요. 다시 쓸게요.")).isFalse();
+            // 앞뒤 공백·줄바꿈은 형식 문제가 아니다
+            assertThat(renderer.verifyFormat("\n이번 주는 18만 원을 썼어요.\n")).isTrue();
+            // 정상 문장의 '다시'는 막지 않는다
+            assertThat(renderer.verifyFormat("다음 달엔 식대 예산을 다시 세워보면 좋겠어요.")).isTrue();
+        }
+
+        @Test
+        @DisplayName("월말 결산도 형식이 깨지면 다시 받는다 (#175)")
+        void monthEnd_retriesOnBrokenFormat() {
+            LlmClient client = mock(LlmClient.class);
+            when(llmProvider.getIfAvailable()).thenReturn(client);
+            when(client.complete(anyString(), anyString()))
+                    .thenReturn("이번 달은 지출을 忍耐하며 보냈어요.")
+                    .thenReturn("이번 달 결산이에요.");
+
+            FeedbackRenderer.Rendered r = renderer.renderMonthEnd(new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 3), 1_940_547, 1_000_000, -940_547, List.of(), List.of()));
+
+            assertThat(r.text()).isEqualTo("이번 달 결산이에요.");
+            verify(client, times(2)).complete(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("재시도 이유가 새 형식 규칙을 알려준다 (#175)")
+        void format_retryHint() {
+            assertThat(FeedbackRenderer.retryHint("출력 형식"))
+                    .contains("줄바꿈")
+                    .contains("한자")
+                    .contains("다시 쓸게요");
+        }
+    }
+
+    @Nested
+    @DisplayName("충동·후회 — 초과의 큰 부분인 이번 주 한 건에만 말하고 줄이자고 한다 (#173)")
+    class NegativeEmotion {
+
+        /** #170 9주차 재료: 기타 초과의 큰 부분이 4월 4일 충동 81,921원. 식대의 큰 한 건은 필요. */
+        private FeedbackContext week(boolean thisWeek, String emotion) {
+            return contextBuilder()
+                    .feedbackType(FeedbackType.ALERT)
+                    .remainingDaysInMonth(25)
+                    .overspendCategories(List.of(
+                            new CategoryOverspend(
+                                    "기타",
+                                    240_353,
+                                    196_806,
+                                    null,
+                                    6,
+                                    java.util.Map.of(),
+                                    0,
+                                    81_921,
+                                    "카카오페이",
+                                    java.time.LocalDate.of(2026, 4, 4),
+                                    thisWeek,
+                                    emotion),
+                            new CategoryOverspend(
+                                    "식대",
+                                    150_000,
+                                    90_000,
+                                    null,
+                                    4,
+                                    java.util.Map.of(),
+                                    0,
+                                    60_000,
+                                    "기념일",
+                                    java.time.LocalDate.of(2026, 4, 2),
+                                    true,
+                                    "NECESSARY")))
+                    .build();
+        }
+
+        private final FeedbackContext target = week(true, "IMPULSE");
+
+        @Test
+        @DisplayName("큰 한 건 줄에 감정을 주고 앞으로 줄이자고 안내한다. 감정이 충동·후회가 아니면 기존대로 다음 달 계획")
+        void prompt() {
+            LlmClient client = mock(LlmClient.class);
+            when(llmProvider.getIfAvailable()).thenReturn(client);
+            when(client.complete(anyString(), anyString())).thenReturn("기록을 잘 남기고 계세요.");
+            renderer.render(target);
+            var captor = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(client).complete(anyString(), captor.capture());
+
+            assertThat(captor.getValue())
+                    .contains("이번 달 큰 한 건: 카카오페이 81,921원 (4월 4일, 이번 주 지출에 포함됨) — 월말 예상 초과의 큰 부분이다.")
+                    .contains("감정: 충동 — 이 거래를 날짜나 금액으로 밝히고")
+                    .contains("이번 달 큰 한 건: 기념일 60,000원 (4월 2일, 이번 주 지출에 포함됨) — 월말 예상 초과의 큰 부분이다."
+                            + " '큰 부분'은 이 한 건에만 쓰고, 이번 주 지출 합계나 다른 거래에 쓰지 말 것."
+                            + " 시점을 말하려면 이 날짜를 그대로 쓰고 '이번 달 초' 같은 말로 바꾸지 말 것."
+                            + " 이미 쓴 돈이므로 줄이라고 하지 말고 다음 달 계획");
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @DisplayName("대상 거래를 밝히고 줄이자고 하면 통과")
+        @org.junit.jupiter.params.provider.ValueSource(
+                strings = {
+                    "기타에서 4월 4일 81,921원이 가장 컸는데, 충동으로 쓴 지출인 만큼 이런 소비는 다음엔 줄여가는 게 좋겠어요.",
+                    // 거래는 앞 문장, 감정과 줄이자는 말은 다음 문장
+                    "기타에서 FBS 출금 81,921원이 평소 기타 한 건 금액의 5.9배로 가장 컸고 기타 월말 초과의 큰 부분이에요. 충동으로 쓴 지출인 만큼 이런 소비는 다음엔 줄여가는 게 좋겠어요.",
+                    // 그 카테고리 초과의 큰 부분이라는 말은 재료가 계산한 사실이라 원인으로 이어도 된다
+                    "4월 4일 충동 구매한 81,921원이 기타 월말 초과의 큰 부분이라서, 이런 소비는 다음엔 줄여가는 게 좋겠어요.",
+                    // 충동·후회를 말하지 않으면 검사 대상이 아니다
+                    "이번 주는 300,206원을 써서 평소보다 124,398원 적게 썼어요."
+                })
+        void passes(String text) {
+            assertThat(renderer.verifyNegativeEmotion(text, target)).isTrue();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @DisplayName("감정만 짚고 끝나거나, 대상이 아닌 거래의 감정을 말하거나, 저축 목표 이탈의 원인으로 이으면 거절")
+        @org.junit.jupiter.params.provider.ValueSource(
+                strings = {
+                    // #170 develop 9주차 r3 — 감정만 짚고 끝남
+                    "기타에서 4월 4일에 쓴 81,921원 한 건이 평소 기타 한 건 금액의 5.9배로 가장 컸고 충동 지출이라 아쉬워요.",
+                    // #173 1차 6주차 r3 — 초과 원인이 아닌 소액 후회 거래
+                    "교통에서 택시 2건이 모두 후회 지출이었던 만큼 이런 소비는 줄여가는 게 좋겠어요.",
+                    // 대상 아닌 거래를 금액까지 밝혀도 거절
+                    "3월 23일 119,790원짜리 식대도 충동 지출이었으니 이런 소비는 줄여가는 게 좋겠어요.",
+                    // #170 J077 — 저축 목표 이탈의 원인
+                    "기타에서 81,921원 결제가 가장 컸고, 충동과 후회 소비가 섞여 있어서 이대로면 월말에 저축 목표에서 712,617원 멀어질 것 같아요. 이런 소비는 줄여가요."
+                })
+        void rejects(String text) {
+            assertThat(renderer.verifyNegativeEmotion(text, target)).isFalse();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @DisplayName("줄일 필요 없다, 다음 문장의 원인 연결, 비대상 거래의 감정, 금액을 줄이자는 말은 거절 (CodeRabbit)")
+        @org.junit.jupiter.params.provider.ValueSource(
+                strings = {
+                    "4월 4일 충동으로 쓴 81,921원 같은 소비는 다음에 줄일 필요가 없어요.",
+                    "4월 4일 충동으로 쓴 81,921원 같은 소비는 다음엔 줄여가는 게 좋겠어요. 이 때문에 저축 목표에서 멀어질 것 같아요.",
+                    "기타에서 81,921원 결제가 컸고, 식대는 후회한 지출이라 이런 소비는 줄여가는 게 좋겠어요.",
+                    "4월 4일 충동으로 쓴 81,921원 같은 소비는 다음에는 81,921원을 줄여봐요."
+                })
+        void rejectsReviewCases(String text) {
+            assertThat(renderer.verifyNegativeEmotion(text, target)).isFalse();
+        }
+
+        @Test
+        @DisplayName("큰 한 건이 지난주 거래이거나 충동·후회가 아니면 감정을 말할 대상이 없다")
+        void noTarget() {
+            String text = "기타에서 4월 4일 81,921원이 가장 컸는데, 충동으로 쓴 지출인 만큼 이런 소비는 다음엔 줄여가는 게 좋겠어요.";
+            assertThat(renderer.verifyNegativeEmotion(text, week(false, "IMPULSE")))
+                    .isFalse();
+            assertThat(renderer.verifyNegativeEmotion(text, week(true, "SATISFIED")))
+                    .isFalse();
+            assertThat(renderer.verifyNegativeEmotion(text, week(true, "REGRET")))
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("재시도 이유가 대상과 표현을 구체적으로 알려준다")
+        void retryHint() {
+            assertThat(FeedbackRenderer.retryHint("부정 감정"))
+                    .contains("'이번 달 큰 한 건'에 감정이 적힌 경우에만")
+                    .contains("금액 없이")
+                    .contains("원인으로 잇지 말 것");
+        }
     }
 
     @Nested
@@ -2184,6 +2358,24 @@ class FeedbackRendererTest {
                     List.of(new FeedbackRenderer.CategoryResult("식료품", 30_000)));
             assertThat(renderer.verifyMonthEndWording(
                             "식대가 무려 287,423원이나 넘어서 전체 초과분의 절반 이상을 차지했는데, 식료품은 오히려 3만 원 아꼈으니 그 흐름을 살려봐요.", july))
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("'더라고요'는 초과 표현이 아니고, 초과분이 아닌 '절반'과 다른 카테고리의 같은 금액은 거절하지 않는다 (CodeRabbit)")
+        void reviewCases() {
+            assertThat(renderer.verifyMonthEndWording("기타에서 420,629원이 나갔더라고요.", june))
+                    .isFalse();
+            assertThat(renderer.verifyMonthEndWording("이번 달 지출은 예산의 절반 수준이에요.", june))
+                    .isTrue();
+            var swapped = new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 6),
+                    90_000,
+                    90_000,
+                    0,
+                    List.of(new FeedbackRenderer.CategoryResult("식대", 30_000, false, 60_000, 30_000)),
+                    List.of(new FeedbackRenderer.CategoryResult("식료품", 30_000, false, 30_000, 60_000)));
+            assertThat(renderer.verifyMonthEndWording("식료품은 30,000원을 썼어요.", swapped))
                     .isTrue();
         }
 

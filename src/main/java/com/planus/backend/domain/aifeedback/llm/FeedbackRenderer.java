@@ -118,10 +118,13 @@ public class FeedbackRenderer {
         - '한 건' 배수는 "평소 식대 한 건 금액의 9.2배"처럼 한 건 기준임을 밝혀 쓴다. 주간 피드백에서 "평소의 N배", "평소보다 N배"는 일주일 기준으로 읽히므로 한 건 배수에 쓰지 않는다.
         - 횟수(N회·N건)는 표기된 건수만 쓴다. 메모·주목 거래 목록은 일부만 보여주므로 목록 줄 수를 세어 횟수로 쓰지 않는다.
         - 이상 신호 거래의 감정 태그에 따라 피드백 톤을 달리한다:
-          • 후회 / 충동 → 명확하게 절제를 권고한다. "이런 소비는 줄여가는 게 좋겠어요" 수준으로 직접적으로 말한다.
+          • 후회 / 충동 → 감정은 말하지 않는다. 충동·후회는 아래 규칙대로 초과의 큰 부분인 한 건에만 말한다.
           • 필요 → 지출이 불가피했음을 인정하되, 해당 카테고리 예산을 조정하거나 다른 항목을 줄이는 방향을 제안한다.
           • 스트레스 해소 → 감정에 공감하되, 예산 영향을 짚고 다른 스트레스 해소 방법을 가볍게 제안한다.
           • 만족 → 사실을 담담하게 전달하고 과도한 칭찬 없이 마무리한다. 그 카테고리가 월말 초과 예상이고 만족한 지출이 절반 이상이면 '만족한 지출이라면 유지해도 괜찮지만, 줄인다면 횟수부터 줄여볼 수 있어요'처럼 선택을 존중하며 말한다.
+        - 충동·후회는 [초과 예상 카테고리]의 '이번 달 큰 한 건'에 '감정: 충동' 또는 '감정: 후회'가 적힌 경우에만 말한다. 그 거래를 날짜나 금액으로 밝히고 그 카테고리 월말 초과의 큰 부분이라고 말한 뒤, 같은 문장이나 바로 다음 문장에서 '이런 소비는 다음엔 줄여가는 게 좋겠어요'처럼 금액 없이 앞으로 비슷한 소비를 줄이자고 말한다. "충동 지출이라 아쉬워요"처럼 감정만 짚고 끝내지 않는다.
+        - 그 밖의 거래(이상 신호, 주목 거래, 감정 집계)에 붙은 충동·후회는 말하지 않는다.
+        - 충동·후회를 '충동 소비가 섞여 있어서 저축 목표에서 N원 멀어진다'처럼 저축 목표에서 멀어지는 금액의 원인으로 잇지 않는다.
         - 예산에 여유가 있어도 '더 써도 된다'는 식의 조언은 하지 않는다. 저축 목표 달성을 기준으로 판단한다.
         - POSITIVE 주차(초과 카테고리 없음)에도 MEDIUM 이상의 이상 신호가 있으면 마지막 문장에서 1문장만 가볍게 언급한다.
         - '쓰셔서', '~하시며' 같은 높임 어미나 '~합니다' 보고서체는 쓰지 않는다.
@@ -301,8 +304,14 @@ public class FeedbackRenderer {
                     case "시점" ->
                         "이번 달 남은 일수가 적으므로 '월초'·'초반'·'이번 달 초'라고 쓰지 말 것. 시점은 [예산·저축]의 남은 일수로, 큰 한 건은 적힌 날짜 그대로 말할 것.";
                     case "큰 부분" -> "'월말 초과의 큰 부분'은 [초과 예상 카테고리]의 '이번 달 큰 한 건' 금액에만 쓸 것. 이번 주 지출 합계를 쓰려면 '이번 주'라고 밝힐 것.";
+                    case "부정 감정" ->
+                        "충동·후회는 [초과 예상 카테고리]의 '이번 달 큰 한 건'에 감정이 적힌 경우에만 말할 것. 그 밖의 거래에 붙은 충동·후회는 빼고 쓸 것."
+                                + " 말한다면 그 거래를 날짜나 금액으로 밝히고, 같은 문장이나 다음 문장에서 금액 없이 '이런 소비는 다음엔 줄여가는 게 좋겠어요'처럼 줄이자고 말할 것."
+                                + " 충동·후회를 저축 목표에서 멀어지는 금액의 원인으로 잇지 말 것.";
                     case "평소 기준" -> "'평소'는 직전 4주 평균이다. 지난주와 비교한 금액에는 '지난주보다'라고 쓸 것.";
-                    case "출력 형식" -> "마크다운 제목(#) 없이 문장만 쓰고, 단어 안에 영문·그리스 문자가 섞이지 않게 쓸 것.";
+                    case "출력 형식" ->
+                        "마크다운 제목(#)·구분선 없이 줄바꿈 없는 한 문단으로 쓰고, 한자·일본 문자나 단어 안에 섞인 영문·그리스 문자가 없게 쓸 것."
+                                + " 사과하거나 '다시 쓸게요' 같은 말 없이 피드백 문장만 쓸 것.";
                     case "결산 표현" ->
                         "카테고리의 '더 씀' 금액은 '예산보다 N원 더 썼어요'처럼 기준과의 차이로 쓰고, 그 카테고리에서 나간 돈처럼 쓰지 말 것."
                                 + " 초과 카테고리가 여럿이면 'X에서만'이라고 쓰지 말고, 비중은 '전체 초과의 N%'대로 쓰고(41%를 '절반 가까이'라 하지 말 것) '대부분 상쇄' 같은 어림이나 '한 번에' 같은 건수는 쓰지 말 것.";
@@ -333,6 +342,7 @@ public class FeedbackRenderer {
         if (!verifyLargest(candidate, c)) return "가장 큰 항목";
         if (!verifyPeriod(candidate, c)) return "시점";
         if (!verifyLargeShare(candidate, c)) return "큰 부분";
+        if (!verifyNegativeEmotion(candidate, c)) return "부정 감정";
         if (checkFirstSentence && !verifyFirstSentence(candidate, c)) return "첫 문장 총지출";
         return null;
     }
@@ -345,8 +355,10 @@ public class FeedbackRenderer {
             if (candidate == null || candidate.isBlank()) {
                 break;
             }
-            String reason =
-                    !verifyMonthEndNumbers(candidate, c) ? "숫자" : !verifyMonthEndWording(candidate, c) ? "결산 표현" : null;
+            // 월말도 사용자에게 그대로 나가므로 형식을 본다 (#175)
+            String reason = !verifyMonthEndNumbers(candidate, c)
+                    ? "숫자"
+                    : !verifyFormat(candidate) ? "출력 형식" : !verifyMonthEndWording(candidate, c) ? "결산 표현" : null;
             if (reason == null) {
                 return candidate;
             }
@@ -412,6 +424,83 @@ public class FeedbackRenderer {
         List<String> out = new ArrayList<>();
         for (String s : text.split("(?<=[.!?])\\s+|\\n")) if (!s.isBlank()) out.add(s.strip());
         return out;
+    }
+
+    private static final Pattern NEGATIVE_EMOTION = Pattern.compile("충동|후회");
+
+    /** 줄이자는 말. */
+    private static final Pattern REDUCE =
+            Pattern.compile("줄여|줄이|줄일|아껴|아끼|덜\\s|참아|자제|조심|피해|미뤄|한\\s*번\\s*더\\s*생각|다른\\s*방(?:법|식)");
+
+    /** 줄이자는 말의 부정 ("줄일 필요가 없어요"). */
+    private static final Pattern NO_NEED_TO_REDUCE = Pattern.compile("(?:줄일|줄이지|아낄|아끼지)\\s*(?:필요[는가도]?\\s*없|않아도)");
+
+    /** 금액을 줄이자는 말 ("81,921원을 줄여봐요"). */
+    private static final Pattern AMOUNT_TO_REDUCE = Pattern.compile("원(?:을|씩|만큼)?\\s*(?:더\\s*)?(?:줄여|줄이|줄일|아껴|아끼)");
+
+    /** 다음 문장이 앞 문장의 감정을 받아 저축 목표 이탈의 원인으로 잇는 말. */
+    private static final Pattern CAUSE_FROM_PREVIOUS =
+            Pattern.compile("^(?:이|그)\\s*(?:때문|탓|바람|영향)[^.]*?(?:저축\\s*목표|멀어)");
+
+    /**
+     * 충동·후회를 저축 목표 이탈의 원인으로 잇는 표현 (#170 J077: "충동과 후회 소비가 섞여 있어서 이대로면 … 저축 목표에서 712,617원 멀어질"). 그 카테고리
+     * 초과의 큰 부분이라는 말은 재료가 계산한 사실이므로 막지 않는다.
+     */
+    private static final Pattern EMOTION_AS_CAUSE =
+            Pattern.compile("(?:충동|후회)[^.]*?(?:때문|어서|아서|라서|여서|해서)[^.]*?(?:저축\\s*목표|멀어)"
+                    + "|(?:저축\\s*목표|멀어)[^.]*?(?:충동|후회)[^.]*?(?:때문|어서|아서|라서|여서|해서)");
+
+    /**
+     * 충동·후회는 이번 주의 '이번 달 큰 한 건'(그 카테고리 월말 예상 초과의 30% 이상)이 충동·후회로 기록된 경우에만 말할 수 있다. 말할 때는 그 거래를 금액이나 날짜로
+     * 밝히고, 같은 문장이나 다음 문장에서 줄이자고 말해야 하며, 감정을 저축 목표 이탈의 원인으로 잇지 않아야 한다 (#173).
+     *
+     * <p>#170 develop 응답 56개 중 충동·후회를 말한 14개에서 8개가 "충동 지출이라 아쉬워요"처럼 감정만 짚고 끝나거나 감정을 저축 목표 이탈의 원인으로 이었다. 언급하면
+     * 무조건 줄이자고 하게 했더니(#173 1차) 소액 후회 거래까지 거의 매주 꺼내 언급이 36개로 늘고 건수 오류가 생겨, 초과 원인인 거래로 좁혔다.
+     */
+    boolean verifyNegativeEmotion(String text, FeedbackContext c) {
+        List<CategoryOverspend> targets = c.overspendCategories().stream()
+                .filter(CategoryOverspend::negativeLargestThisWeek)
+                .toList();
+        List<String> ss = sentences(text);
+        for (int i = 0; i < ss.size(); i++) {
+            String s = ss.get(i);
+            if (!NEGATIVE_EMOTION.matcher(s).find()) continue;
+            if (EMOTION_AS_CAUSE.matcher(s).find()) return false;
+            // 거래는 같은 문장이나 바로 앞 문장에서 밝혀도 된다("…81,921원이 가장 컸어요. 충동으로 쓴 만큼 …")
+            String scope = i > 0 ? ss.get(i - 1) + " " + s : s;
+            List<MoneyMention> money = extractMoneyMentions(scope);
+            boolean identified = targets.stream()
+                    .anyMatch(t -> money.stream().anyMatch(m -> matches(m, t.largestSingleWon()))
+                            || (t.largestSingleDate() != null
+                                    && Pattern.compile("(?<!\\d)"
+                                                    + t.largestSingleDate().getMonthValue() + "월\\s*"
+                                                    + t.largestSingleDate().getDayOfMonth() + "일")
+                                            .matcher(scope)
+                                            .find()));
+            if (!identified) return false;
+            // 대상 금액이 같은 문장에 있어도, 감정을 붙인 절이 다른 카테고리를 말하면 비대상 거래의 감정이다
+            if (emotionOnOtherCategory(s, targets, c)) return false;
+            String next = i + 1 < ss.size() ? ss.get(i + 1) : "";
+            if (CAUSE_FROM_PREVIOUS.matcher(next).find()) return false;
+            String advice = s + " " + next;
+            if (!REDUCE.matcher(advice).find()
+                    || NO_NEED_TO_REDUCE.matcher(advice).find()) return false;
+            // 앞으로의 소비를 줄이자는 말에는 금액을 붙이지 않는다 — 이미 쓴 그 돈을 줄이라는 말이 된다
+            if (AMOUNT_TO_REDUCE.matcher(advice).find()) return false;
+        }
+        return true;
+    }
+
+    /** 감정이 들어간 절이 대상이 아닌 초과 카테고리를 말하고 대상 카테고리는 말하지 않는지. 재료에 없는 말(예: 거래처 이름)까지는 보지 못한다. */
+    private static boolean emotionOnOtherCategory(String sentence, List<CategoryOverspend> targets, FeedbackContext c) {
+        for (String clause : sentence.split(",(?=\\s)|고(?=\\s)|는데(?=[\\s,])")) {
+            if (!NEGATIVE_EMOTION.matcher(clause).find()) continue;
+            if (targets.stream().anyMatch(t -> clause.contains(t.categoryName()))) continue;
+            if (c.overspendCategories().stream()
+                    .filter(o -> !o.negativeLargestThisWeek())
+                    .anyMatch(o -> clause.contains(o.categoryName()))) return true;
+        }
+        return false;
     }
 
     /** 이번 주 지출이 이번 달 가용예산의 몇 %인지 (반올림). 예산이 없으면 -1. */
@@ -701,8 +790,24 @@ public class FeedbackRenderer {
     /** 한글 단어 안에 섞인 라틴 문자("카테go리") 또는 그리스 문자 — 생성 중 깨진 출력 (#140 J153). */
     private static final Pattern GARBLED = Pattern.compile("[가-힣][A-Za-z]+[가-힣]|[\\u0370-\\u03FF]");
 
+    /** 한자·일본 문자 (#175: "충동 지출을 최대한 忍耐하고"). */
+    private static final Pattern CJK =
+            Pattern.compile("[\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF]");
+
+    /** 응답을 고쳐 쓰겠다는 LLM의 혼잣말 (#175: "죄송해요, 한자가 들어갔네요. 다시 쓸게요."). */
+    private static final Pattern META_TALK = Pattern.compile("죄송|다시\\s*(?:쓸게|써\\s*볼게|작성할게|작성해\\s*볼게)");
+
+    /**
+     * 사용자에게 그대로 보이면 안 되는 출력. 프롬프트는 주간·월말 모두 "줄바꿈 없이 한 문단"을 요구하므로 줄바꿈도 거절한다 — #175 사례는 한자 문장 뒤에 빈 줄,
+     * '---', 사과, 다시 쓴 피드백이 이어졌다.
+     */
     boolean verifyFormat(String text) {
-        return !MARKDOWN_HEADING.matcher(text).find() && !GARBLED.matcher(text).find();
+        String t = text.strip();
+        return !MARKDOWN_HEADING.matcher(t).find()
+                && !GARBLED.matcher(t).find()
+                && !CJK.matcher(t).find()
+                && t.indexOf('\n') < 0
+                && !META_TALK.matcher(t).find();
     }
 
     /**
@@ -1229,6 +1334,9 @@ public class FeedbackRenderer {
                     .append("\n- 정확히 2문장만 쓴다. ① 이번 주 총지출과 직전 4주 평균 대비 ② 가장 큰 이유 한 가지.")
                     .append(
                             "\n- 지금 해볼 행동(세 번째 문장)은 시스템이 뒤에 붙인다. 절약 행동, 줄이라는 권유, 절약 금액, '월말 초과가 A에서 B로' 같은 효과를 쓰지 않는다.");
+            // 감정이 적힌 대상 거래가 있으면 위 금지의 예외를 시스템 지시에도 둔다 — 재료와 어긋나면 검사에서 다시 거절된다 (#173)
+            if (c.overspendCategories().stream().anyMatch(CategoryOverspend::negativeLargestThisWeek))
+                sb.append(" 다만 감정이 적힌 이번 달 큰 한 건에 대해 앞으로 비슷한 소비를 금액 없이 줄이자는 말은 쓴다.");
         }
         return sb.toString();
     }
@@ -1427,8 +1535,15 @@ public class FeedbackRenderer {
                                 .append(")");
                     }
                     sb.append(" — 월말 예상 초과의 큰 부분이다. '큰 부분'은 이 한 건에만 쓰고, 이번 주 지출 합계나 다른 거래에 쓰지 말 것."
-                            + " 시점을 말하려면 이 날짜를 그대로 쓰고 '이번 달 초' 같은 말로 바꾸지 말 것."
-                            + " 이미 쓴 돈이므로 줄이라고 하지 말고 다음 달 계획(예산 조정·미리 계획)으로 이어서 말할 것. 비율(%)은 쓰지 말 것\n");
+                            + " 시점을 말하려면 이 날짜를 그대로 쓰고 '이번 달 초' 같은 말로 바꾸지 말 것.");
+                    // 충동·후회로 기록한 이번 주 거래가 초과의 큰 부분이면, 이미 쓴 돈이라도 앞으로 비슷한 소비를 줄이자고 말하게 한다 (#173)
+                    sb.append(
+                            ov.negativeLargestThisWeek()
+                                    ? " 감정: " + emotionLabel(ov.largestSingleEmotion())
+                                            + " — 이 거래를 날짜나 금액으로 밝히고, 이미 쓴 이 돈을 줄이라고 하지 말고"
+                                            + " '이런 소비는 다음엔 줄여가는 게 좋겠어요'처럼 앞으로 비슷한 소비를 금액 없이 줄이자고 말할 것."
+                                    : " 이미 쓴 돈이므로 줄이라고 하지 말고 다음 달 계획(예산 조정·미리 계획)으로 이어서 말할 것.");
+                    sb.append(" 비율(%)은 쓰지 말 것\n");
                 }
                 appendMerchantCounts(sb, ov);
 
@@ -1541,7 +1656,15 @@ public class FeedbackRenderer {
 
         // ── 절약 액션 [6] ──
         if (codeActionMode(c)) {
-            sb.append("\n[절약 액션] 마지막 문장은 시스템이 붙인다 — 절약 행동·절약 금액·효과(원)를 쓰지 말고 2문장으로 끝낼 것\n");
+            // 감정이 적힌 큰 한 건을 줄이자는 말은 금액이 없으므로 허용한다 — 막으면 감정만 짚고 끝난다 (#173).
+            // 앞부분 '마지막 문장은 시스템이 붙인다'는 측정 하네스(LlmRenderMeter)가 찾는 표시라 유지한다.
+            boolean negativeLarge =
+                    c.overspendCategories().stream().anyMatch(CategoryOverspend::negativeLargestThisWeek);
+            sb.append(
+                    negativeLarge
+                            ? "\n[절약 액션] 마지막 문장은 시스템이 붙인다 — 절약 금액·효과(원)와 카테고리별 지출 상한은 쓰지 말고 2문장으로 끝낼 것."
+                                    + " 감정이 적힌 이번 달 큰 한 건을 줄이자는 말은 금액 없이 써도 된다\n"
+                            : "\n[절약 액션] 마지막 문장은 시스템이 붙인다 — 절약 행동·절약 금액·효과(원)를 쓰지 말고 2문장으로 끝낼 것\n");
         } else {
             // 액션이 없는 주에도 LLM이 "주 1~2회 줄이면 월 5~10만 원" 같은 금액을 지어냄 (#111 exp5 17주차)
             sb.append("\n[절약 액션] 없음 — 절약 금액이나 절약 효과(원)를 제시하지 말 것\n");
@@ -1586,7 +1709,7 @@ public class FeedbackRenderer {
     }
 
     /** 초과액을 말하는 절임을 보이는 말 — '예산보다 N원 더', 'N원 초과', 'N원 넘게'. */
-    private static final Pattern OVER_WORD = Pattern.compile("초과|더|넘|보다|오버");
+    private static final Pattern OVER_WORD = Pattern.compile("초과|더(?!라|군|니|구|랬|래|불)|넘|보다|오버");
 
     /** 아낀 금액을 말하는 절 — 절약액이 우연히 다른 카테고리 초과액과 같을 때 거절하지 않게 ("식료품은 3만 원 아꼈으니"). */
     private static final Pattern SAVE_WORD = Pattern.compile("아끼|아꼈|아낀|절약|덜|적게");
@@ -1624,15 +1747,25 @@ public class FeedbackRenderer {
     boolean verifyMonthEndWording(String text, MonthEndContext c) {
         if (OFFSET_GUESS.matcher(text).find() || SINGLE_PAYMENT.matcher(text).find()) return false;
         for (String clause : MONTH_END_CLAUSE.split(text)) {
-            if (clause.contains("절반") && !halfMatches(clause, c)) return false;
+            // '예산의 절반 수준'처럼 초과분이 아닌 비교는 보지 않는다
+            if (clause.contains("절반") && clause.contains("초과") && !halfMatches(clause, c)) return false;
             if (OVER_WORD.matcher(clause).find() || SAVE_WORD.matcher(clause).find()) continue;
             for (MoneyMention m : extractMoneyMentions(clause)) {
                 boolean overAmount = c.overspendCategories().stream()
-                        .anyMatch(r -> matches(m, r.amountWon()) && !matches(m, r.spentWon()));
+                        .anyMatch(r -> matches(m, r.amountWon())
+                                && !matches(m, r.spentWon())
+                                && !namesOnlyOtherCategory(clause, r, c));
                 if (overAmount) return false;
             }
         }
         return true;
+    }
+
+    /** 절이 r이 아닌 카테고리만 말하는지 — 그 금액은 우연히 r의 초과액과 같은 다른 카테고리의 금액이다. */
+    private static boolean namesOnlyOtherCategory(String clause, CategoryResult r, MonthEndContext c) {
+        if (clause.contains(r.categoryName())) return false;
+        return java.util.stream.Stream.concat(c.overspendCategories().stream(), c.savingCategories().stream())
+                .anyMatch(o -> clause.contains(o.categoryName()));
     }
 
     /** '절반' 표현이 그 절의 초과 카테고리 비중과 맞는지. 어느 카테고리인지 없으면 거절. */
@@ -1742,6 +1875,11 @@ public class FeedbackRenderer {
         };
     }
 
+    /** 충동·후회 태그인지. */
+    static boolean isNegativeEmotion(String code) {
+        return "IMPULSE".equalsIgnoreCase(code) || "REGRET".equalsIgnoreCase(code);
+    }
+
     /** 상위 거래처 표시 개수. 넘으면 "외 N건". */
     private static final int MERCHANT_LIMIT = 5;
 
@@ -1827,7 +1965,7 @@ public class FeedbackRenderer {
         sb.append(exactWon(r.amountWon())).append(" ").append(direction);
         // 비중을 주지 않으면 41%를 '절반 가까이'처럼 어림한다 (#177 J024)
         // 다른 카테고리에서 아낀 만큼 전체 초과가 줄어 100%를 넘을 수 있다 — 그때 퍼센트는 오해를 부르므로 말로 준다
-        if (share >= 1) sb.append(" (이 카테고리 하나가 전체 초과보다 큼)");
+        if (share > 1) sb.append(" (이 카테고리 하나가 전체 초과보다 큼)");
         else if (share > 0)
             sb.append(" (전체 초과의 ").append(Math.round(share * 100)).append("%)");
         sb.append("\n");
@@ -2116,6 +2254,7 @@ public class FeedbackRenderer {
      * @param largestSingleLabel 그 한 건의 거래처(없으면 null)
      * @param largestSingleDate 그 한 건의 거래 날짜(없으면 null). 시점을 지어내지 않게 재료에 넣는다 (#162)
      * @param largestSingleThisWeek 그 한 건이 이번 주 지출에 들어 있는지 — 이번 주 합계와 한 묶음으로 쓰지 않게 알린다 (#162)
+     * @param largestSingleEmotion 그 한 건의 감정 태그(없으면 null). 충동·후회이고 이번 주 거래면 줄이자고 말하게 한다 (#173)
      */
     public record CategoryOverspend(
             String categoryName,
@@ -2128,7 +2267,41 @@ public class FeedbackRenderer {
             long largestSingleWon,
             String largestSingleLabel,
             LocalDate largestSingleDate,
-            boolean largestSingleThisWeek) {
+            boolean largestSingleThisWeek,
+            String largestSingleEmotion) {
+
+        /** 큰 한 건 감정 없이 만드는 형식. */
+        public CategoryOverspend(
+                String categoryName,
+                long overAmountWon,
+                long thisWeekWon,
+                CauseSignals causeSignals,
+                int thisWeekCount,
+                Map<String, Integer> merchantCounts,
+                long usualMonthlyWon,
+                long largestSingleWon,
+                String largestSingleLabel,
+                LocalDate largestSingleDate,
+                boolean largestSingleThisWeek) {
+            this(
+                    categoryName,
+                    overAmountWon,
+                    thisWeekWon,
+                    causeSignals,
+                    thisWeekCount,
+                    merchantCounts,
+                    usualMonthlyWon,
+                    largestSingleWon,
+                    largestSingleLabel,
+                    largestSingleDate,
+                    largestSingleThisWeek,
+                    null);
+        }
+
+        /** 충동·후회로 기록된 이번 주의 큰 한 건인지 — 감정을 말하고 줄이자고 할 대상 (#173). */
+        public boolean negativeLargestThisWeek() {
+            return largestSingleWon > 0 && largestSingleThisWeek && isNegativeEmotion(largestSingleEmotion);
+        }
 
         /** 큰 한 건 날짜 없이 만드는 형식. */
         public CategoryOverspend(
