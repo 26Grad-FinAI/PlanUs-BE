@@ -8,7 +8,7 @@
 - 이유: **이 검증이 노린 숫자출처·대상기준 오류가 develop(A)에서 거의 나오지 않았다.** 숫자출처는 A·B 모두 0건, 대상기준은 B 1건이다. #144 v4.3에서는 응답 66개에서 센 오류 유형 15건(사실 오류와 조언 품질을 합친 수, 한 응답에 여러 유형 가능) 중 숫자출처 4건·대상기준 1건이었다. 그 사이 변경(#146, #162)이 이를 줄였는지는 이 측정으로 가를 수 없다.
 - A의 3.6%는 #144 v4.3의 9.1%(6/66, 4–18%)와 구간이 겹치고, 아래의 사후 보정을 거친 값이다. **#144 이후 더 줄었다고 말할 근거는 아니다.**
 - 남은 오류는 숫자가 아니라 **해석**이다. 판정기 기준으로 원인 연결(재료에 없는 인과를 붙임) 3건, 비교 기준 1건, 톤 1건이고, 사람 확인 뒤에는 원인 연결 2건, 비교 기준 1건이 남았다.
-- **구조화 출력의 비용은 없었다.** 1차 시도 통과율은 A 52/56, B 53/56이고, 템플릿 폴백은 양쪽 모두 0이다. 렌더당 호출도 1.07과 1.05로 같다.
+- **호출 수와 통과율로 본 구조화 출력의 부담은 작았다.** 1차 시도 통과율은 A 52/56, B 53/56이고, 템플릿 폴백은 양쪽 모두 0이다. 렌더당 호출도 1.07과 1.05로 비슷하다. 토큰 사용량과 금액은 재지 않았다.
 - 그래서 기능은 **설정으로 꺼 둔 채** 둔다(`planus.ai.claims.enabled=false`). 운영 동작은 바뀌지 않는다.
 
 ## 무엇을 만들었나
@@ -37,7 +37,7 @@ LLM이 문장과 함께, 그 문장이 하는 주장을 JSON(Anthropic structure
 | A | `CLAIMS=0` | develop과 같은 동작. LLM이 자유 문장을 쓴다. |
 | B | `CLAIMS=1` | 문장과 주장을 받아 주장을 대조한다. |
 
-같은 코드에서 플래그만 바꿔 돌렸다. 입력은 #146과 같다. 홀드아웃 5~16주차는 3회(33렌더), 17주차부터는 1회(23렌더)다. 판정은 버전을 가린 LLM 판정(claude-opus-5-5, effort medium)으로 112건을 했다.
+같은 코드에서 플래그만 바꿔 돌렸다. 이 코드는 develop에 없다. `CLAIMS` 플래그와 주장 검증 구현은 브랜치 `feat/#170-claim-verification`의 커밋 `a0d6450`에 있다(이후 커밋 `f1b51a3`, `37c2fe9`는 문서만 바꿨다). 입력은 #146과 같다. 홀드아웃 5~16주차는 3회(33렌더), 17주차부터는 1회(23렌더)다. 판정은 버전을 가린 LLM 판정(claude-opus-5-5, effort medium)으로 112건을 했다.
 
 ## 코드로 센 지표 (판정 없음)
 
@@ -89,9 +89,14 @@ B의 주장은 286개였다. 검사를 건너뛰는 OTHER는 8개(2.8%)였고, �
 
 ## 다시 돌리기
 
+`a0d6450`을 체크아웃한 뒤 실행한다. A는 `CLAIMS=0`, B는 `CLAIMS=1`이다. 17주차부터는 `LLM_WEEKS` 없이 돌린다(기본 시작 주차가 17).
+
 ```
-CLAIMS=0|1 LLM_WEEKS=5,...,16 LLM_REPEAT=3 ./gradlew testLlm --tests "*ProductionPathValidationTest.productionPath_render"
-CLAIMS=0|1 LLM_WEEKS=17,...,60 LLM_REPEAT=1 ./gradlew testLlm --tests "*ProductionPathValidationTest.productionPath_render"
+git checkout a0d6450
+CLAIMS=0 LLM_WEEKS=5,6,7,8,9,10,11,12,13,14,15,16 LLM_REPEAT=3 ./gradlew testLlm --tests "*ProductionPathValidationTest.productionPath_render"   # A-holdout
+CLAIMS=0 LLM_REPEAT=1 ./gradlew testLlm --tests "*ProductionPathValidationTest.productionPath_render"                                            # A-23w
+CLAIMS=1 LLM_WEEKS=5,6,7,8,9,10,11,12,13,14,15,16 LLM_REPEAT=3 ./gradlew testLlm --tests "*ProductionPathValidationTest.productionPath_render"   # B-holdout
+CLAIMS=1 LLM_REPEAT=1 ./gradlew testLlm --tests "*ProductionPathValidationTest.productionPath_render"                                            # B-23w
 ./gradlew judge -Pcmd=export -Pout=<폴더> -Pkinds=주간 -Pseed=170 -Plogs="A-holdout=..;A-23w=..;B-holdout=..;B-23w=.."
 ./gradlew judge -Pcmd=llm -Pdir=<폴더> -Pout=<결과>.csv
 ```

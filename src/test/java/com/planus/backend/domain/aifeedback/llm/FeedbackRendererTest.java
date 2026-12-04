@@ -2261,6 +2261,10 @@ class FeedbackRendererTest {
                 List.of(new FeedbackRenderer.CategoryResult("기타", 420_629, true, 720_629, 300_000)),
                 List.of(new FeedbackRenderer.CategoryResult("숙박여행", 89_800, false, 10_200, 100_000)));
 
+        /** 행동 금액 검사용 — 예문의 'N월엔'(3·6·7·8월)과 겹치지 않는 결산 달. */
+        private final FeedbackRenderer.MonthEndContext january = new FeedbackRenderer.MonthEndContext(
+                java.time.YearMonth.of(2026, 1), 1_100_000, 1_000_000, -100_000, List.of(), List.of());
+
         /** #177 기준선 4월 재료: 초과 카테고리 4개. */
         private final FeedbackRenderer.MonthEndContext april = new FeedbackRenderer.MonthEndContext(
                 java.time.YearMonth.of(2026, 4),
@@ -2449,7 +2453,7 @@ class FeedbackRendererTest {
                     "8월에는 외식 빈도를 줄이는 것부터 시작해보는 게 좋을 것 같아요 — 식대 예산인 35만 500원 안에서 한 주 단위로 쪼개서 관리하면 초과가 쌓이기 전에 잡기 쉬워요."
                 })
         void rejectsNextMonthTargetAmount(String action) {
-            assertThat(renderer.verifyMonthEndActionAmount("이번 달은 예산을 넘겼어요. " + action))
+            assertThat(renderer.verifyMonthEndActionAmount("이번 달은 예산을 넘겼어요. " + action, january))
                     .isFalse();
         }
 
@@ -2465,8 +2469,39 @@ class FeedbackRendererTest {
                     "3월엔 옷을 사기 전에 장바구니에 하루 담아두세요."
                 })
         void allowsThisMonthAmount(String action) {
-            assertThat(renderer.verifyMonthEndActionAmount("이번 달은 예산을 넘겼어요. " + action))
+            assertThat(renderer.verifyMonthEndActionAmount("이번 달은 예산을 넘겼어요. " + action, january))
                     .isTrue();
+        }
+
+        @Test
+        @DisplayName("CodeRabbit 회귀 — 결산 달 'N월엔'은 행동 문장이 아님, 앞 문장의 다음 달 한도, 금액이 아닌 쉼표 뒤 숫자, 합산 대상, 정확히 45%")
+        void reviewCases179() {
+            // 6월 결산의 "6월엔"은 다음 달 표시가 아니다 → 마지막 문장이 행동 문장
+            assertThat(renderer.verifyMonthEndCoverage(
+                            "6월엔 총 1,356,901원을 썼어요. 기타는 평소보다 420,629원 더 썼어요. 기타 내역을 매주 메모해보세요.", june))
+                    .isTrue();
+            // 마지막이 아닌 다음 달 문장의 한도도 거절
+            assertThat(renderer.verifyMonthEndActionAmount(
+                            "식대와 기타가 예산을 넘겼어요. 다음 달엔 식대를 680,756원 이하로 써보세요. 다음 달엔 외식 횟수를 미리 정해보세요.", april))
+                    .isFalse();
+            // 쉼표 뒤가 금액이 아니면 절을 나눈다 — 뒤 절의 '보다'가 앞 절 금액을 면제하지 않는다
+            assertThat(renderer.verifyMonthEndWording("기타에서 420,629원이 나갔고, 7월엔 기타 지출을 예산보다 줄여봐요.", june))
+                    .isFalse();
+            var mixed = new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 5),
+                    2_000_000,
+                    1_000_000,
+                    -1_000_000,
+                    List.of(
+                            new FeedbackRenderer.CategoryResult("식대", 280_000),
+                            new FeedbackRenderer.CategoryResult("보건", 100_000),
+                            new FeedbackRenderer.CategoryResult("교통", 350_000)),
+                    List.of());
+            // 합치는 절이 두 카테고리를 말하면 그 둘만 더한다 (보건 10% + 교통 35% = 45%, 식대는 제외)
+            String combined = "식대는 예산보다 280,000원 더 썼고, 보건과 교통 두 항목을 합쳐 전체 초과의 절반 가까이예요.";
+            assertThat(renderer.verifyMonthEndWording(combined, mixed)).isTrue(); // 정확히 45%
+            assertThat(renderer.verifyMonthEndWording(combined.replace("절반 가까이", "절반 이상"), mixed))
+                    .isFalse();
         }
 
         @Test

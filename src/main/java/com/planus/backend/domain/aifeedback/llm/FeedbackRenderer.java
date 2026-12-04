@@ -372,7 +372,7 @@ public class FeedbackRenderer {
                                     ? "결산 표현"
                                     : !verifyMonthEndCoverage(candidate, c)
                                             ? "결산 대상"
-                                            : !verifyMonthEndActionAmount(candidate) ? "결산 행동 금액" : null;
+                                            : !verifyMonthEndActionAmount(candidate, c) ? "결산 행동 금액" : null;
             if (reason == null) {
                 return candidate;
             }
@@ -1729,7 +1729,10 @@ public class FeedbackRenderer {
     private static final Pattern SAVE_WORD = Pattern.compile("아끼|아꼈|아낀|절약|덜|적게");
 
     /** 절 경계. 쉼표·마침표는 뒤에 공백이 올 때만 — "420,629원"의 쉼표에서 자르면 금액이 쪼개진다. */
-    private static final Pattern MONTH_END_CLAUSE = Pattern.compile("[.!?](?=\\s|$)|,(?=\\s|$)(?!\\s*\\d)|는데|지만|면서");
+    // 쉼표 뒤가 금액이면("각각 238,449원, 52,000원씩") 같은 절로 둔다. 숫자만 보면 "420,629원이 나갔고, 7월엔 …보다 줄여봐요"까지 붙어 뒤 절의
+    // '보다'가 앞 절 금액 검사를 면제했다 (CodeRabbit)
+    private static final Pattern MONTH_END_CLAUSE =
+            Pattern.compile("[.!?](?=\\s|$)|,(?=\\s|$)(?!\\s*\\d[\\d,]*\\s*(?:만\\s*)?(?:천\\s*)?\\d*\\s*원)|는데|지만|면서");
 
     /** 여러 카테고리를 합친 비중 ("두 항목만 합쳐도 전체 초과의 절반을 넘어요") — 그 문장에 나온 초과 카테고리의 합으로 비교한다 (#179). */
     private static final Pattern COMBINED = Pattern.compile("합쳐|합치|합하|합산|두\\s*(?:항목|카테고리|곳)|둘이|이\\s*둘|모두\\s*합");
@@ -1816,7 +1819,7 @@ public class FeedbackRenderer {
         for (CategoryResult r : c.overspendCategories())
             if ((r == top || grossShare(r, c) >= MONTH_END_MENTION_SHARE) && !mentions(text, r.categoryName()))
                 return false;
-        return mentions(actionSentence(text), top.categoryName());
+        return mentions(actionSentence(text, c), top.categoryName());
     }
 
     private static final Pattern NEXT_MONTH = Pattern.compile("다음\\s*달|\\d{1,2}월(?:엔|에는|부터)");
@@ -1835,29 +1838,43 @@ public class FeedbackRenderer {
      * 줄이는", "6월에는 식대를 391,000원 안쪽으로", "7월에는 … 월말에 758,029원이 어디서 나왔는지". 판정자 기준: 이번 달과 다음 달이 같다고 단정하면
      * X. 같은 응답 12개를 보고 만든 규칙이라 그 위의 일치는 독립 평가가 아니다.
      */
-    boolean verifyMonthEndActionAmount(String text) {
-        String act = actionSentence(text);
-        Matcher nm = NEXT_MONTH.matcher(act);
-        if (!nm.find()) return true;
-        String tail = act.substring(nm.start());
-        Matcher m = ACTION_AMOUNT.matcher(tail);
-        while (m.find()) {
-            String before = tail.substring(Math.max(0, m.start() - 8), m.start());
-            String after = tail.substring(m.end(), Math.min(tail.length(), m.end() + 20));
-            if (NEXT_TARGET.matcher(after).find()
-                    || !THIS_MONTH_REF.matcher(before).find()) return false;
+    boolean verifyMonthEndActionAmount(String text, MonthEndContext c) {
+        // 다음 달 표시가 있는 문장은 모두 본다 — 마지막 행동 문장만 보면 앞 문장의 "다음 달엔 식대를 680,756원 이하로"를 놓친다 (CodeRabbit)
+        for (String act : sentences(text)) {
+            int at = nextMonthAt(act, c);
+            if (at < 0) continue;
+            String tail = act.substring(at);
+            Matcher m = ACTION_AMOUNT.matcher(tail);
+            while (m.find()) {
+                String before = tail.substring(Math.max(0, m.start() - 8), m.start());
+                String after = tail.substring(m.end(), Math.min(tail.length(), m.end() + 20));
+                if (NEXT_TARGET.matcher(after).find()
+                        || !THIS_MONTH_REF.matcher(before).find()) return false;
+            }
         }
         return true;
+    }
+
+    /**
+     * 문장에서 다음 달을 가리키는 표시의 위치, 없으면 -1. 'N월엔'은 결산 대상 달이 아닐 때만 다음 달로 본다 — 6월 결산의 "6월엔 총 1,356,901원을
+     * 썼어요"를 행동 문장으로 고르면 결산 대상 검사가 잘못 거절한다 (CodeRabbit).
+     */
+    private static int nextMonthAt(String sentence, MonthEndContext c) {
+        Matcher m = NEXT_MONTH.matcher(sentence);
+        while (m.find()) {
+            Matcher d = Pattern.compile("\\d+").matcher(m.group());
+            if (!d.find() || Integer.parseInt(d.group()) != c.yearMonth().getMonthValue()) return m.start();
+        }
+        return -1;
     }
 
     /**
      * 다음 달 행동 문장. '다음 달'·'N월엔'이 있는 마지막 문장이고, 없으면 마지막 한글 문장이다. 행동 뒤에 칭찬을 붙인 응답(#177 A 6월 2건 "…메모해두면
      * 좋을 거예요. 숙박여행을 아낀 건 잘하셨어요")을 마지막 문장만 보면 잘못 거절한다.
      */
-    private static String actionSentence(String text) {
+    private static String actionSentence(String text, MonthEndContext c) {
         List<String> ss = sentences(text);
-        for (int i = ss.size() - 1; i >= 0; i--)
-            if (NEXT_MONTH.matcher(ss.get(i)).find()) return ss.get(i);
+        for (int i = ss.size() - 1; i >= 0; i--) if (nextMonthAt(ss.get(i), c) >= 0) return ss.get(i);
         for (int i = ss.size() - 1; i >= 0; i--) if (ss.get(i).matches("(?s).*[가-힣].*")) return ss.get(i);
         return "";
     }
@@ -1892,14 +1909,28 @@ public class FeedbackRenderer {
     /** '절반' 표현이 그 절의 초과 카테고리 비중과 맞는지. 어느 카테고리인지 없으면 거절. */
     private static boolean halfMatches(String clause, String sentence, MonthEndContext c) {
         // 합친 비중이면 같은 문장에 나온 초과 카테고리를 모두 더한다 — 앞 절에서 이름을 말하고 뒤 절에서 '두 항목 합쳐'라고 쓴다
+        // 다만 합치는 절이 스스로 두 카테고리 이상을 말하면 그 절의 카테고리만 더한다 — "식대는 28만 원 더 썼고, 보건과 교통 두 항목을 합쳐"에서
+        // 식대는 합산 대상이 아니다 (CodeRabbit)
         boolean combined = COMBINED.matcher(clause).find();
-        String scope = combined ? sentence : clause;
-        List<CategoryResult> named = c.overspendCategories().stream()
-                .filter(r -> scope.contains(r.categoryName()))
+        List<CategoryResult> inClause = c.overspendCategories().stream()
+                .filter(r -> clause.contains(r.categoryName()))
                 .toList();
+        List<CategoryResult> named = combined && inClause.size() < 2
+                ? c.overspendCategories().stream()
+                        .filter(r -> sentence.contains(r.categoryName()))
+                        .toList()
+                : inClause;
         if (named.isEmpty()) return false;
+        // 합친 비중은 금액을 먼저 더한 뒤 나눈다 — 비중을 double로 더하면 정확히 45%가 0.4499…가 된다 (CodeRabbit)
+        long net = -c.budgetDiffWon();
         List<Double> shares = combined
-                ? List.of(named.stream().mapToDouble(r -> overShare(r, c)).sum())
+                ? List.of(
+                        net > 0
+                                ? (double) named.stream()
+                                                .mapToLong(CategoryResult::amountWon)
+                                                .sum()
+                                        / net
+                                : -1.0)
                 : named.stream().map(r -> overShare(r, c)).toList();
         for (double s : shares) {
             boolean ok = HALF_OVER.matcher(clause).find()
