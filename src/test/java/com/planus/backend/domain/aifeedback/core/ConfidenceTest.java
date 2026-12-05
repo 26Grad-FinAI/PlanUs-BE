@@ -117,11 +117,11 @@ class ConfidenceTest {
     // ---------- #159 노출(HIGH)은 금액으로 ----------
 
     private static Confidence point(double mag, int n, long amount, long median) {
-        return Confidence.ofAnomaly(false, mag, n, amount, median, 30_000, 20_000, 30, 15);
+        return Confidence.ofAnomaly(false, mag, n, amount, amount - median, 30_000, 20_000, 30, 15);
     }
 
     private static Confidence trend(double mag, int n, long recent, long prior) {
-        return Confidence.ofAnomaly(true, mag, n, recent, prior, 30_000, 20_000, 30, 15);
+        return Confidence.ofAnomaly(true, mag, n, recent, recent - prior, 30_000, 20_000, 30, 15);
     }
 
     @Test
@@ -149,5 +149,15 @@ class ConfidenceTest {
     void trend_increaseAmountDecides() {
         assertThat(trend(4.94, 14, 14_325, 2_900)).isNotEqualTo(Confidence.HIGH);
         assertThat(trend(1.32, 40, 118_365, 89_625)).isEqualTo(Confidence.HIGH);
+    }
+
+    @Test
+    @DisplayName("#159 리뷰: 추세 판정은 반올림 전 증가액으로 — 주당 19,999.75원 증가는 HIGH가 아니다")
+    void trend_usesUnroundedIncrease() {
+        // 반올림하면 60,000 − 40,000 = 20,000원이 되어 기준을 넘는 경계 사례
+        assertThat(Confidence.ofAnomaly(true, 1.5, 40, 60_000, 19_999.75, 30_000, 20_000, 30, 15))
+                .isNotEqualTo(Confidence.HIGH);
+        assertThat(Confidence.ofAnomaly(true, 1.5, 40, 60_000, 20_000.0, 30_000, 20_000, 30, 15))
+                .isEqualTo(Confidence.HIGH);
     }
 }

@@ -978,7 +978,8 @@ public class AiFeedbackService {
                 if (z.isPresent()) {
                     double median = hist.length > 0 ? RobustStats.median(hist) : 0;
                     double mag = hist.length > 0 ? e.getAmount() / Math.max(median, 1) : z.getAsDouble();
-                    Anomaly candidate = new Anomaly(cat, e, mag, hist.length, false, e.getAmount(), Math.round(median));
+                    Anomaly candidate = new Anomaly(
+                            cat, e, mag, hist.length, false, e.getAmount(), Math.round(median), e.getAmount() - median);
                     bestPerCat.merge(
                             cat,
                             candidate,
@@ -1017,7 +1018,8 @@ public class AiFeedbackService {
                             .max(Comparator.comparing(Expense::getExpenseDate))
                             .orElse(null);
                     if (rep != null) {
-                        Anomaly candidate = new Anomaly(cat, rep, mag, histLen, true, Math.round(rm), Math.round(pm));
+                        Anomaly candidate =
+                                new Anomaly(cat, rep, mag, histLen, true, Math.round(rm), Math.round(pm), rm - pm);
                         bestPerCat.merge(
                                 cat,
                                 candidate,
@@ -1039,7 +1041,7 @@ public class AiFeedbackService {
                 a.magnitude(),
                 a.histLength(),
                 a.subjectWon(),
-                a.baselineWon(),
+                a.increaseWon(),
                 p.getPointHighMinWon(),
                 p.getTrendHighMinIncreaseWon(),
                 p.getConfHighMinSamples(),
@@ -1606,7 +1608,9 @@ public class AiFeedbackService {
             int histLength,
             boolean trend,
             long subjectWon,
-            long baselineWon) {
+            long baselineWon,
+            // 판정용 증가액(반올림 전). subjectWon·baselineWon은 표시용으로 반올림한 값이라 판정에 쓰지 않는다 (#159 리뷰)
+            double increaseWon) {
 
         /** 프롬프트에 배수 기준을 밝히기 위한 정보 (#111). 기준값이 없으면(과거 거래 없음) null — 렌더러가 기존 표기 사용. */
         FeedbackRenderer.AnomalyBasis basis() {
