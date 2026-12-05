@@ -65,7 +65,7 @@ public class AiFeedbackService {
     /** v3.0 (#111): 배수 기준 명시, 건수·묶음 표기, 절약 액션 출처 제한, 내부 용어 제거, 거래처별 건수. */
     private static final String PROMPT_VERSION = "v4.7";
 
-    private static final String LOGIC_VERSION = "v2.5";
+    private static final String LOGIC_VERSION = "v2.6";
 
     /** 피드백의 '평소' = 이번 주를 뺀 직전 {@value}주 주당 평균 (#144). */
     static final int RECENT_WEEKS = 4;
@@ -362,10 +362,7 @@ public class AiFeedbackService {
             }
 
             // ── [6] 피드백 유형 결정 ──
-            anomalyConfidence = top != null
-                    ? Confidence.of(
-                            top.magnitude(), top.histLength(), p.getConfHighMinSamples(), p.getConfMediumMinSamples())
-                    : Confidence.LOW;
+            anomalyConfidence = top != null ? confidenceOf(top) : Confidence.LOW;
             boolean hasHighAnomaly = top != null && anomalyConfidence == Confidence.HIGH;
             feedbackType = feedbackTypeResolver.resolve(false, savingsImpact, hasHighAnomaly, !overspend.isEmpty());
 
@@ -486,9 +483,7 @@ public class AiFeedbackService {
         final LocalDate finalWeekEnd2 = weekEnd;
         List<FeedbackRenderer.AnomalyInfo> additionalHighAnomalies = allAnomalies.stream()
                 .skip(1)
-                .filter(a -> Confidence.of(
-                                a.magnitude(), a.histLength(), p.getConfHighMinSamples(), p.getConfMediumMinSamples())
-                        == Confidence.HIGH)
+                .filter(a -> confidenceOf(a) == Confidence.HIGH)
                 .limit(MAX_HIGH_ANOMALIES - 1)
                 .map(a -> {
                     Pred catThisWeek = e -> e.getCategoryId() == a.categoryId()
@@ -983,11 +978,12 @@ public class AiFeedbackService {
                 if (z.isPresent()) {
                     double median = hist.length > 0 ? RobustStats.median(hist) : 0;
                     double mag = hist.length > 0 ? e.getAmount() / Math.max(median, 1) : z.getAsDouble();
-                    Anomaly candidate = new Anomaly(cat, e, mag, hist.length, false, e.getAmount(), Math.round(median));
+                    Anomaly candidate = new Anomaly(
+                            cat, e, mag, hist.length, false, e.getAmount(), Math.round(median), e.getAmount() - median);
                     bestPerCat.merge(
                             cat,
                             candidate,
-                            (existing, newOne) -> newOne.magnitude() > existing.magnitude() ? newOne : existing);
+                            (existing, newOne) -> rank().compare(newOne, existing) < 0 ? newOne : existing);
                 }
             }
         }
@@ -1000,7 +996,8 @@ public class AiFeedbackService {
                 if (detector.isSpikeProne(cat)) continue;
 
                 double[] weekly = weeklySeries(window, cat, weekEnd, weeks);
-                if (detector.trendConfirmed(weekly, weeks - 1, anomalyBudget(catBudget, window, weekEnd, cat))) {
+                if (detector.trendConfirmed(weekly, weeks - 1, anomalyBudget(catBudget, window, weekEnd, cat))
+                        || detector.trendNotable(weekly, weeks - 1)) {
                     // 확정 판정과 같은 구간(최근 2주 vs 그 앞 4주)의 배수를 그대로 쓴다 (#138)
                     AnomalyDetector.TrendStats trend = detector.trendStats(weekly, weeks - 1);
                     double rm = trend.recentMean();
@@ -1021,19 +1018,43 @@ public class AiFeedbackService {
                             .max(Comparator.comparing(Expense::getExpenseDate))
                             .orElse(null);
                     if (rep != null) {
-                        Anomaly candidate = new Anomaly(cat, rep, mag, histLen, true, Math.round(rm), Math.round(pm));
+                        Anomaly candidate =
+                                new Anomaly(cat, rep, mag, histLen, true, Math.round(rm), Math.round(pm), rm - pm);
                         bestPerCat.merge(
                                 cat,
                                 candidate,
-                                (existing, newOne) -> newOne.magnitude() > existing.magnitude() ? newOne : existing);
+                                (existing, newOne) -> rank().compare(newOne, existing) < 0 ? newOne : existing);
                     }
                 }
             }
         }
 
         List<Anomaly> result = new ArrayList<>(bestPerCat.values());
-        result.sort(Comparator.comparingDouble(Anomaly::magnitude).reversed());
+        result.sort(rank());
         return result;
+    }
+
+    /** 이상치 신뢰도 (#159: 노출 여부는 금액 기준). */
+    private Confidence confidenceOf(Anomaly a) {
+        return Confidence.ofAnomaly(
+                a.trend(),
+                a.magnitude(),
+                a.histLength(),
+                a.subjectWon(),
+                a.increaseWon(),
+                p.getPointHighMinWon(),
+                p.getTrendHighMinIncreaseWon(),
+                p.getConfHighMinSamples(),
+                p.getConfMediumMinSamples());
+    }
+
+    /**
+     * 이상치 우선순위: 노출되는 HIGH가 먼저, 같은 신뢰도 안에서는 배수가 큰 순 (#159). 배수만으로 고르면 1만 원대 소액 급증이 대표
+     * 이상치가 되어, 금액이 큰 HIGH 이상치가 '추가 언급'으로 밀린다.
+     */
+    private Comparator<Anomaly> rank() {
+        return Comparator.<Anomaly>comparingInt(a -> confidenceOf(a) == Confidence.HIGH ? 0 : 1)
+                .thenComparing(Comparator.comparingDouble(Anomaly::magnitude).reversed());
     }
 
     /**
@@ -1587,12 +1608,15 @@ public class AiFeedbackService {
             int histLength,
             boolean trend,
             long subjectWon,
-            long baselineWon) {
+            long baselineWon,
+            // 판정용 증가액(반올림 전). subjectWon·baselineWon은 표시용으로 반올림한 값이라 판정에 쓰지 않는다 (#159 리뷰)
+            double increaseWon) {
 
         /** 프롬프트에 배수 기준을 밝히기 위한 정보 (#111). 기준값이 없으면(과거 거래 없음) null — 렌더러가 기존 표기 사용. */
         FeedbackRenderer.AnomalyBasis basis() {
+            // 그 앞 4주 지출이 없던 추세는 배수가 측정값이 아니라 기준 상수(trendRatio)다 — 배수 없이 금액만 보이도록 기준 0으로 넘긴다 (#159 리뷰)
+            if (trend) return new FeedbackRenderer.AnomalyBasis(false, subjectWon, Math.max(baselineWon, 0), null);
             if (baselineWon <= 0) return null;
-            if (trend) return new FeedbackRenderer.AnomalyBasis(false, subjectWon, baselineWon, null);
             String label = rep.getMemo() != null && !rep.getMemo().isBlank() ? rep.getMemo() : rep.getTitle();
             return new FeedbackRenderer.AnomalyBasis(true, subjectWon, baselineWon, label);
         }

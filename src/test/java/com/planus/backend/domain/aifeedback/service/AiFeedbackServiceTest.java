@@ -531,7 +531,7 @@ class AiFeedbackServiceTest {
         assertThat(existing.getFeedbackText()).isEqualTo("좋은 소비 습관이에요.");
         assertThat(existing.getPayload()).isNotNull();
         assertThat(existing.getPromptVersion()).isEqualTo("v4.7");
-        assertThat(existing.getLogicVersion()).isEqualTo("v2.5");
+        assertThat(existing.getLogicVersion()).isEqualTo("v2.6");
         verify(feedbackRepo).save(existing);
     }
 
@@ -563,7 +563,7 @@ class AiFeedbackServiceTest {
         assertThat(result).isPresent();
         AiFeedback fb = result.get();
         assertThat(fb.getPromptVersion()).isEqualTo("v4.7");
-        assertThat(fb.getLogicVersion()).isEqualTo("v2.5");
+        assertThat(fb.getLogicVersion()).isEqualTo("v2.6");
     }
 
     @Test
@@ -605,7 +605,7 @@ class AiFeedbackServiceTest {
         String payload = result.get().getPayload();
         var tree = new ObjectMapper().readTree(payload);
         assertThat(tree.path("version").path("prompt").asText()).isEqualTo("v4.7");
-        assertThat(tree.path("version").path("logic").asText()).isEqualTo("v2.5");
+        assertThat(tree.path("version").path("logic").asText()).isEqualTo("v2.6");
     }
 
     @Test

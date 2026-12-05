@@ -1266,7 +1266,7 @@ public class FeedbackRenderer {
     private static void addBasis(Set<Long> values, AnomalyBasis basis) {
         if (basis == null) return;
         values.add(basis.subjectWon());
-        values.add(basis.baselineWon());
+        if (basis.baselineWon() > 0) values.add(basis.baselineWon());
     }
 
     /**
@@ -1995,6 +1995,11 @@ public class FeedbackRenderer {
                     .append(")의 ")
                     .append(mag)
                     .append("배 [한 건 배수]");
+        } else if (basis.baselineWon() <= 0) {
+            // 그 앞 4주에 지출이 없었다 — 배수는 측정값이 아니므로 쓰지 않는다 (#159 리뷰)
+            sb.append("최근 2주 주당 평균 ")
+                    .append(exactWon(basis.subjectWon()))
+                    .append(" — 그 앞 4주에는 지출 없음 [새로 생긴 지출, 배수 없음]");
         } else {
             sb.append("최근 2주 주당 평균 ")
                     .append(exactWon(basis.subjectWon()))

@@ -459,10 +459,21 @@ class WalkForwardValidationTest {
                 .max(Comparator.naturalOrder())
                 .orElseThrow();
         Random rnd = new Random(141);
-        // 종류 -> [날짜, 카테고리, 설명, 현재판정]
+        // 종류 -> [날짜, 카테고리, 설명, 현재판정, 운영 점수, 운영 표본수]
         Map<String, List<String[]>> pool = new LinkedHashMap<>();
+        // 대조군(#159): 탐지에 걸리지 않은 평범한 거래·주. #141 표본이 바뀌지 않게 난수를 따로 쓴다
+        Map<String, List<String[]>> controls = new LinkedHashMap<>();
+        Random ctrlRnd = new Random(159);
 
-        for (int week = WARMUP_WEEKS + 1; ; week++) {
+        // ANOMALY_LABEL_WEEKS=5-16: 기준을 정할 때 쓰지 않은 홀드아웃 주차로 같은 시트를 만든다 (#159). 기본은 17주차~
+        int[] range = Optional.ofNullable(System.getenv("ANOMALY_LABEL_WEEKS"))
+                .filter(v -> !v.isBlank())
+                .map(v -> Arrays.stream(v.split("-"))
+                        .map(String::trim)
+                        .mapToInt(Integer::parseInt)
+                        .toArray())
+                .orElse(new int[] {WARMUP_WEEKS + 1, Integer.MAX_VALUE});
+        for (int week = range[0]; week <= range[1]; week++) {
             LocalDate weekEnd = FIRST_MONDAY.plusWeeks(week).minusDays(1);
             LocalDate weekStart = weekEnd.minusDays(6);
             if (weekEnd.isAfter(dataEnd)) break;
@@ -501,6 +512,10 @@ class WalkForwardValidationTest {
                         hist.length,
                         (long) med,
                         (long) max);
+                // 운영 점수: 단발은 중앙값 대비 배수(AiFeedbackService.detectAllAnomalies와 같음), 과거가 없으면 비움
+                String score =
+                        hist.length >= 2 ? String.format(Locale.ROOT, "%.3f", e.getAmount() / Math.max(med, 1)) : "";
+                String n = String.valueOf(hist.length);
                 String kind;
                 String verdict;
                 if (z.isPresent()) {
@@ -519,10 +534,19 @@ class WalkForwardValidationTest {
                 } else if (hist.length >= 2 && e.getAmount() >= med * 2 && e.getAmount() >= 30_000) {
                     kind = "탐지안됨-큰거래";
                     verdict = "탐지 안 됨";
-                } else continue;
-                pool.computeIfAbsent(kind, k -> new ArrayList<>())
-                        .add(new String[] {e.getDate().toString(), Categories.name(cat), "이번 주 지출 1건: " + desc, verdict
+                } else {
+                    if (hist.length >= 2 && e.getAmount() >= 10_000) {
+                        double r = e.getAmount() / Math.max(med, 1);
+                        String band = r < 1.0 ? "대조-평범거래-1배미만" : r < 1.5 ? "대조-평범거래-1.5배미만" : "대조-평범거래-1.5배이상";
+                        controls.computeIfAbsent(band, k -> new ArrayList<>()).add(new String[] {
+                            e.getDate().toString(), Categories.name(cat), "이번 주 지출 1건: " + desc, "탐지 안 됨(대조군)", score, n
                         });
+                    }
+                    continue;
+                }
+                pool.computeIfAbsent(kind, k -> new ArrayList<>()).add(new String[] {
+                    e.getDate().toString(), Categories.name(cat), "이번 주 지출 1건: " + desc, verdict, score, n
+                });
             }
 
             for (int cat : budgets.keySet()) {
@@ -552,7 +576,18 @@ class WalkForwardValidationTest {
                 AnomalyDetector.TrendStats t = anomalyDetector.trendStats(weekly, len - 1);
                 if (t == null) continue;
                 boolean near = !confirmed && t.priorMean() > 0 && t.ratio() >= 1.2 && t.recentMean() >= 30_000;
-                if (!confirmed && !near) continue;
+                boolean plain = !confirmed && !near && t.priorMean() > 0 && t.recentMean() >= 30_000;
+                if (!confirmed && !near && !plain) continue;
+                // 운영 표본수: 기준선 기간 안, 이번 주 전의 같은 카테고리 거래 건수 (detectAllAnomalies와 같음)
+                LocalDate baselineFrom = weekStart.minusWeeks(len);
+                int c0 = cat;
+                String n = String.valueOf(ALL_EXPENSES.stream()
+                        .filter(x -> x.isVariable()
+                                && x.getCategoryId() == c0
+                                && x.getDate().isBefore(weekStart)
+                                && !x.getDate().isBefore(baselineFrom))
+                        .count());
+                String score = String.format(Locale.ROOT, "%.3f", t.ratio());
                 String series = Arrays.stream(weekly)
                         .mapToObj(v -> String.format("%,d", (long) v))
                         .collect(Collectors.joining(" → "));
@@ -567,8 +602,12 @@ class WalkForwardValidationTest {
                                 Confidence.of(
                                         t.ratio(), 99, props.getConfHighMinSamples(), props.getConfMediumMinSamples()))
                         : "추세 확정 아님";
-                pool.computeIfAbsent(kind, k -> new ArrayList<>())
-                        .add(new String[] {weekEnd.toString(), Categories.name(cat), desc, verdict});
+                String[] row = {weekEnd.toString(), Categories.name(cat), desc, verdict, score, n};
+                if (plain) {
+                    controls.computeIfAbsent("대조-평범추세", k -> new ArrayList<>()).add(row);
+                } else {
+                    pool.computeIfAbsent(kind, k -> new ArrayList<>()).add(row);
+                }
             }
         }
 
@@ -585,14 +624,26 @@ class WalkForwardValidationTest {
             Collections.shuffle(rows, rnd);
             rows.stream()
                     .limit(quota.getOrDefault(en.getKey(), 0))
-                    .forEach(r -> picked.add(new String[] {en.getKey(), r[0], r[1], r[2], r[3]}));
+                    .forEach(r -> picked.add(new String[] {en.getKey(), r[0], r[1], r[2], r[3], r[4], r[5]}));
+        }
+        Map<String, Integer> ctrlQuota = Map.of(
+                "대조-평범거래-1배미만", 5,
+                "대조-평범거래-1.5배미만", 5,
+                "대조-평범거래-1.5배이상", 6,
+                "대조-평범추세", 8);
+        for (String k : List.of("대조-평범거래-1배미만", "대조-평범거래-1.5배미만", "대조-평범거래-1.5배이상", "대조-평범추세")) {
+            List<String[]> rows = controls.getOrDefault(k, new ArrayList<>());
+            Collections.shuffle(rows, ctrlRnd);
+            rows.stream()
+                    .limit(ctrlQuota.get(k))
+                    .forEach(r -> picked.add(new String[] {k, r[0], r[1], r[2], r[3], r[4], r[5]}));
         }
         Collections.shuffle(picked, rnd);
 
         java.nio.file.Path out = java.nio.file.Path.of(dir);
         java.nio.file.Files.createDirectories(out);
         StringBuilder sheet = new StringBuilder("﻿id,날짜(주 마지막 날),카테고리,내용,알려줄 만한가(O/X/?),메모\n");
-        StringBuilder key = new StringBuilder("﻿id,종류,현재 판정\n");
+        StringBuilder key = new StringBuilder("﻿id,종류,현재 판정,운영 점수,운영 표본수\n");
         for (int i = 0; i < picked.size(); i++) {
             String id = String.format("L%03d", i + 1);
             String[] r = picked.get(i);
@@ -606,7 +657,16 @@ class WalkForwardValidationTest {
                     .append(r[3].replace("\"", "\"\""))
                     .append('"')
                     .append(",,\n");
-            key.append(id).append(',').append(r[0]).append(',').append(r[4]).append('\n');
+            key.append(id)
+                    .append(',')
+                    .append(r[0])
+                    .append(',')
+                    .append(r[4])
+                    .append(',')
+                    .append(r[5])
+                    .append(',')
+                    .append(r[6])
+                    .append('\n');
         }
         java.nio.file.Files.writeString(out.resolve("이상치라벨.csv"), sheet);
         java.nio.file.Files.writeString(out.resolve("_key.csv"), key);
@@ -614,7 +674,7 @@ class WalkForwardValidationTest {
                 "라벨링 시트 %d건 → %s (후보 풀: %s)%n",
                 picked.size(),
                 out,
-                pool.entrySet().stream()
+                java.util.stream.Stream.concat(pool.entrySet().stream(), controls.entrySet().stream())
                         .map(en -> en.getKey() + " " + en.getValue().size())
                         .collect(Collectors.joining(", ")));
     }

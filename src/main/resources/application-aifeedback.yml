@@ -41,6 +41,10 @@ planus:
     # [3] 이상치 신뢰도 표본 기준
     conf-high-min-samples: 30
     conf-medium-min-samples: 15
+    # [3] 이상치 노출(HIGH) 금액 기준 (#159)
+    point-high-min-won: 30000
+    trend-high-min-increase-won: 20000
+    trend-notable-ratio: 1.25
     # [1.5] 활동성 가드
     activity-threshold: 0.50
     # [6] 절약 액션

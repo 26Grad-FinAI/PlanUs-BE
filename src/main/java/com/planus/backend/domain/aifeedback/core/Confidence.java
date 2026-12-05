@@ -50,6 +50,35 @@ public enum Confidence {
     }
 
     /**
+     * 이상치 신뢰도 (#159). 사용자에게 노출되는 HIGH는 금액으로 정한다 — 사람 라벨 76건에서 '알려줄 만함'을 가른 것은 배수·표본 수가
+     * 아니라 금액이었다(단발: 거래 금액, 추세: 주당 증가액). 금액 기준을 못 넘으면 기존 배수·표본 기준을 쓰되 MEDIUM을 넘지 않는다.
+     *
+     * @param trend           추세 이상치 여부
+     * @param magnitude       이상치 크기(중앙값 대비 배수 또는 추세 배수)
+     * @param sampleSize      기준선 기간의 같은 카테고리 거래 건수
+     * @param amountWon       단발: 거래 금액 (추세에는 쓰지 않음)
+     * @param increaseWon     추세: 주당 증가액(최근 2주 평균 − 그 앞 4주 평균, 반올림 전). 단발에는 쓰지 않음
+     * @param pointHighMinWon 단발 HIGH 거래 금액 하한
+     * @param trendHighMinIncreaseWon 추세 HIGH 주당 증가액 하한
+     */
+    public static Confidence ofAnomaly(
+            boolean trend,
+            double magnitude,
+            int sampleSize,
+            long amountWon,
+            double increaseWon,
+            long pointHighMinWon,
+            long trendHighMinIncreaseWon,
+            int highMinSamples,
+            int mediumMinSamples) {
+        // 단발은 과거 거래가 2건 미만이면 '평소'가 없어 금액만으로 올리지 않는다
+        boolean notable =
+                trend ? increaseWon >= trendHighMinIncreaseWon : sampleSize >= 2 && amountWon >= pointHighMinWon;
+        if (notable) return HIGH;
+        return lower(of(magnitude, sampleSize, highMinSamples, mediumMinSamples), MEDIUM);
+    }
+
+    /**
      * 표본 크기로 허용 가능한 최대 신뢰도를 반환한다.
      *
      * @param sampleSize       과거 거래 건수
