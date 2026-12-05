@@ -1610,8 +1610,9 @@ public class AiFeedbackService {
 
         /** 프롬프트에 배수 기준을 밝히기 위한 정보 (#111). 기준값이 없으면(과거 거래 없음) null — 렌더러가 기존 표기 사용. */
         FeedbackRenderer.AnomalyBasis basis() {
+            // 그 앞 4주 지출이 없던 추세는 배수가 측정값이 아니라 기준 상수(trendRatio)다 — 배수 없이 금액만 보이도록 기준 0으로 넘긴다 (#159 리뷰)
+            if (trend) return new FeedbackRenderer.AnomalyBasis(false, subjectWon, Math.max(baselineWon, 0), null);
             if (baselineWon <= 0) return null;
-            if (trend) return new FeedbackRenderer.AnomalyBasis(false, subjectWon, baselineWon, null);
             String label = rep.getMemo() != null && !rep.getMemo().isBlank() ? rep.getMemo() : rep.getTitle();
             return new FeedbackRenderer.AnomalyBasis(true, subjectWon, baselineWon, label);
         }

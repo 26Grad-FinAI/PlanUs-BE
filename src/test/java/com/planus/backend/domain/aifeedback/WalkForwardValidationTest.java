@@ -513,7 +513,8 @@ class WalkForwardValidationTest {
                         (long) med,
                         (long) max);
                 // 운영 점수: 단발은 중앙값 대비 배수(AiFeedbackService.detectAllAnomalies와 같음), 과거가 없으면 비움
-                String score = hist.length >= 2 ? String.format("%.3f", e.getAmount() / Math.max(med, 1)) : "";
+                String score =
+                        hist.length >= 2 ? String.format(Locale.ROOT, "%.3f", e.getAmount() / Math.max(med, 1)) : "";
                 String n = String.valueOf(hist.length);
                 String kind;
                 String verdict;
@@ -581,11 +582,12 @@ class WalkForwardValidationTest {
                 LocalDate baselineFrom = weekStart.minusWeeks(len);
                 int c0 = cat;
                 String n = String.valueOf(ALL_EXPENSES.stream()
-                        .filter(x -> x.getCategoryId() == c0
+                        .filter(x -> x.isVariable()
+                                && x.getCategoryId() == c0
                                 && x.getDate().isBefore(weekStart)
                                 && !x.getDate().isBefore(baselineFrom))
                         .count());
-                String score = String.format("%.3f", t.ratio());
+                String score = String.format(Locale.ROOT, "%.3f", t.ratio());
                 String series = Arrays.stream(weekly)
                         .mapToObj(v -> String.format("%,d", (long) v))
                         .collect(Collectors.joining(" → "));

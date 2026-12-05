@@ -903,6 +903,20 @@ class FeedbackRendererTest {
         }
 
         @Test
+        @DisplayName("#159 리뷰: 그 앞 4주 지출이 없던 추세는 측정하지 않은 배수(기준 상수)를 보이지 않는다")
+        void trend_zeroBaseline_noRatio() {
+            FeedbackContext ctx = contextBuilder()
+                    .feedbackType(FeedbackType.ALERT)
+                    .anomaly("교통", 1.4, 50_000, new FeedbackRenderer.AnomalyBasis(false, 22_650, 0, null))
+                    .build();
+
+            assertThat(capturedUserPrompt(ctx))
+                    .contains("- 교통: 최근 2주 주당 평균 22,650원 — 그 앞 4주에는 지출 없음")
+                    .doesNotContain("1.4배")
+                    .doesNotContain("평소 대비 약");
+        }
+
+        @Test
         @DisplayName("기준 정보가 없으면(과거 거래 없음) 기존 표기 유지")
         void noBasis_legacyNotation() {
             FeedbackContext ctx = contextBuilder()
