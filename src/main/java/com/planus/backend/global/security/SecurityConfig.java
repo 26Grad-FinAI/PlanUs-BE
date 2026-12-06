@@ -69,6 +69,10 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health")
                         .permitAll()
+                        // Prometheus 수집용 (#186). 엔드포인트 자체는 loadtest 프로필에서만 노출되고 그 밖의 프로필에서는 404다.
+                        // DEV·운영에서 노출하려면 nginx에서 외부 접근을 막거나 별도 관리 포트를 써야 한다.
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+                        .permitAll()
                         .anyRequest()
                         .authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

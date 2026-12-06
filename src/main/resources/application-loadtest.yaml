@@ -1,0 +1,49 @@
+# 부하 테스트 전용 프로필 (#186). loadtest/docker-compose.yml 이 이 프로필로 앱을 띄운다.
+# 운영(dev)과 같은 코드·같은 JPA 설정을 쓰고, 다른 점은 아래뿐이다.
+#  - DB: 컨테이너 안 PostgreSQL
+#  - 지표: /actuator/prometheus 노출, HTTP 응답 시간 히스토그램
+#  - 배치 cron 비활성화: 측정 중 배치가 끼어들거나 LLM을 부르지 않게
+#  - 외부 키(Anthropic·RunPod·FCM·메일)는 비워 둔다. 측정 대상 API는 외부 호출이 없다.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:db}:${DB_PORT:5432}/planus
+    username: planus
+    password: planus
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  mail:
+    host: localhost
+    port: 587
+    username: loadtest@example.com
+    password: dummy
+
+planus:
+  ai:
+    weekly-cron: "-"
+    month-end-cron: "-"
+  expense:
+    recurring-cron: "-"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  health:
+    mail:
+      enabled: false
+  metrics:
+    tags:
+      application: planus
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        hikaricp.connections.acquire: true
+
+server:
+  tomcat:
+    # tomcat_threads_* 지표(바쁜 스레드 수)를 내보내려면 필요하다
+    mbeanregistry:
+      enabled: true
