@@ -28,9 +28,15 @@ ok=1
   if [ "$head" -lt $((est + 2048)) ]; then echo "FAIL 메모리 여유 부족: 다른 앱을 닫는다"; ok=0; fi
 
   echo "== Windows Update"
-  pause=$(powershell -NoProfile -Command "\$p=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' -ErrorAction SilentlyContinue).PauseUpdatesExpiryTime; if (\$p -and ([datetime]\$p) -gt (Get-Date).AddHours(6)) { 'paused_until=' + \$p } else { 'not_paused' }" | tr -d '\r')
-  echo "$pause"
-  [ "$pause" = "not_paused" ] && { echo "FAIL Windows Update 를 일시 중지한다(설정 → Windows 업데이트 → 일시 중지)"; ok=0; }
+  # Windows 11 26200 은 일시 중지 만료 시각(PauseUpdatesExpiryTime)을 남기지 않는다(T20).
+  # 그래서 원본 값을 기록하고, 만료 시각이 없으면 사람이 화면에서 확인한 기록(12시간 이내)을 요구한다.
+  reg=$(powershell -NoProfile -Command "\$p=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' -ErrorAction SilentlyContinue).PauseUpdatesExpiryTime; \$u=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UpdatePolicy\Settings' -ErrorAction SilentlyContinue; 'expiry={0} PausedQualityStatus={1} PausedQualityDate_utc={2}' -f \$p, \$u.PausedQualityStatus, \$u.PausedQualityDate" | tr -d '\r')
+  echo "$reg"
+  conf=loadtest/results/update-pause-confirmed.txt
+  if echo "$reg" | grep -q '^expiry= ' ; then
+    if [ -f "$conf" ] && [ $(( $(date +%s) - $(stat -c %Y "$conf") )) -lt 43200 ]; then echo "user_confirmed: $(cat "$conf")"
+    else echo "FAIL Windows Update 일시 중지를 확인할 수 없음 (화면에서 확인 후 $conf 에 기록)"; ok=0; fi
+  fi
 
   echo "== Prometheus 수집 대상"
   tg=$(curl -s http://127.0.0.1:9090/api/v1/targets | python -c "import json,sys; print(' '.join(t['scrapeUrl']+'='+t['health'] for t in json.load(sys.stdin)['data']['activeTargets']))")
@@ -39,7 +45,7 @@ ok=1
 
   echo "== 앱 컨테이너 한도·JVM"
   echo "memory.max=$(docker exec planus-loadtest-app-1 cat /sys/fs/cgroup/memory.max) memory.swap.max=$(docker exec planus-loadtest-app-1 cat /sys/fs/cgroup/memory.swap.max) cpu.max=$(docker exec planus-loadtest-app-1 cat /sys/fs/cgroup/cpu.max)"
-  curl -s http://127.0.0.1:19091/actuator/prometheus | awk '/^jvm_memory_max_bytes\{area="heap"/{s+=$2} /^jvm_gc_pause_seconds_count/{split($0,a,"gc=\""); split(a[2],b,"\""); g[b[1]]=1} END{printf "jvm_heap_max_mib=%d gc=", s/1048576; for (k in g) printf "%s;", k; print ""}'
+  curl -s http://127.0.0.1:19091/actuator/prometheus | awk '/^jvm_memory_max_bytes\{.*area="heap"/{if ($NF>0) s+=$NF} /^jvm_gc_pause_seconds_count/{split($0,a,"gc=\""); split(a[2],b,"\""); g[b[1]]=1} END{printf "jvm_heap_max_mib=%d gc=", s/1048576; for (k in g) printf "%s;", k; print ""}'
   [ "$ok" = 1 ] && echo "ENV OK" || echo "ENV FAIL"
 } > "$OUT" 2>&1
 cat "$OUT"
