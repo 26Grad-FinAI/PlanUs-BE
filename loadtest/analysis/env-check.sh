@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# 측정 전 환경 확인 (#186, 0-2). run.sh 가 실행마다 부르고 결과를 <실행>/env-pre.txt 에 남긴다.
+#   bash loadtest/analysis/env-check.sh <compose 명령> <출력 파일>
+# 기준선과 개선 후의 환경이 같았다는 증거이자, 사람의 기억에 맡기던 조건을 검사로 바꾼 것이다(T18).
+# 하나라도 어기면 종료 코드 1 → run.sh 가 측정하지 않는다.
+#  1) WSL2 VM: .wslconfig(memory=8GB, swap=4GB)가 적용됐는가 — MemTotal 7~8.5GiB, SwapTotal 4GiB
+#  2) Windows 메모리: 가용 − (8GiB − 현재 vmmem) ≥ k6 예상치 + 2GiB
+#     (WSL2 VM이 상한까지 커져도 k6와 여유가 남는가. k6 예상치는 사전 확인에서 잰 값, 없으면 4GiB)
+#  3) Windows Update 일시 중지(배치 중간에 설치·재시작이 끼어들지 않게)
+#  4) Prometheus 가 앱 관리 포트(app:9091)를 수집 중인가 (T19)
+#  5) 앱 컨테이너 cgroup 한도와 JVM 힙 상한 (기록만. DEV 메모리 실행이면 526MiB / 스왑 2GiB 여야 한다)
+export MSYS_NO_PATHCONV=1
+C="$1"; OUT="$2"
+ok=1
+{
+  echo "== WSL2 VM (컨테이너에서 본 /proc/meminfo)"
+  mt=$($C exec -T db awk '/^MemTotal/{print int($2/1024)}' /proc/meminfo | tr -d '\r')
+  st=$($C exec -T db awk '/^SwapTotal/{print int($2/1024)}' /proc/meminfo | tr -d '\r')
+  echo "vm_mem_mib=$mt vm_swap_mib=$st docker_mem_bytes=$(docker info --format '{{.MemTotal}}')"
+  if [ "${mt:-0}" -lt 7000 ] || [ "${mt:-0}" -gt 8700 ] || [ "${st:-0}" -ne 4096 ]; then echo "FAIL .wslconfig(memory=8GB, swap=4GB)가 적용되지 않음"; ok=0; fi
+
+  echo "== Windows 메모리"
+  est=4096
+  [ -f loadtest/results/k6-precheck-mib.txt ] && est=$(cat loadtest/results/k6-precheck-mib.txt)
+  read -r avail vmmem < <(powershell -NoProfile -Command "\$m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; \$v=(Get-Process vmmem* -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum/1MB; '{0} {1}' -f \$m.AvailableMBytes, [math]::Round(\$v)" | tr -d '\r')
+  head=$((avail - (8192 - vmmem)))
+  echo "win_avail_mib=$avail vmmem_mib=$vmmem headroom_mib=$head need_mib=$((est + 2048)) (k6 예상치 $est)"
+  if [ "$head" -lt $((est + 2048)) ]; then echo "FAIL 메모리 여유 부족: 다른 앱을 닫는다"; ok=0; fi
+
+  echo "== Windows Update"
+  pause=$(powershell -NoProfile -Command "\$p=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' -ErrorAction SilentlyContinue).PauseUpdatesExpiryTime; if (\$p -and ([datetime]\$p) -gt (Get-Date).AddHours(6)) { 'paused_until=' + \$p } else { 'not_paused' }" | tr -d '\r')
+  echo "$pause"
+  [ "$pause" = "not_paused" ] && { echo "FAIL Windows Update 를 일시 중지한다(설정 → Windows 업데이트 → 일시 중지)"; ok=0; }
+
+  echo "== Prometheus 수집 대상"
+  tg=$(curl -s http://127.0.0.1:9090/api/v1/targets | python -c "import json,sys; print(' '.join(t['scrapeUrl']+'='+t['health'] for t in json.load(sys.stdin)['data']['activeTargets']))")
+  echo "$tg"
+  echo "$tg" | grep -q "app:9091/actuator/prometheus=up" || { echo "FAIL Prometheus 가 app:9091 을 수집하지 않음 (설정을 바꿨으면 prometheus 재시작, T19)"; ok=0; }
+
+  echo "== 앱 컨테이너 한도·JVM"
+  echo "memory.max=$(docker exec planus-loadtest-app-1 cat /sys/fs/cgroup/memory.max) memory.swap.max=$(docker exec planus-loadtest-app-1 cat /sys/fs/cgroup/memory.swap.max) cpu.max=$(docker exec planus-loadtest-app-1 cat /sys/fs/cgroup/cpu.max)"
+  curl -s http://127.0.0.1:19091/actuator/prometheus | awk '/^jvm_memory_max_bytes\{area="heap"/{s+=$2} /^jvm_gc_pause_seconds_count/{split($0,a,"gc=\""); split(a[2],b,"\""); g[b[1]]=1} END{printf "jvm_heap_max_mib=%d gc=", s/1048576; for (k in g) printf "%s;", k; print ""}'
+  [ "$ok" = 1 ] && echo "ENV OK" || echo "ENV FAIL"
+} > "$OUT" 2>&1
+cat "$OUT"
+[ "$ok" = 1 ]

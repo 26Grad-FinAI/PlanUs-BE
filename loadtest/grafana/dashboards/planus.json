@@ -47,7 +47,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.5, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\"}[30s])))",
+          "expr": "histogram_quantile(0.5, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\",expected_response=\"true\"}[30s])))",
           "legendFormat": "p50 {{run}}",
           "refId": "A"
         },
@@ -56,7 +56,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\"}[30s])))",
+          "expr": "histogram_quantile(0.95, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\",expected_response=\"true\"}[30s])))",
           "legendFormat": "p95 {{run}}",
           "refId": "B"
         },
@@ -65,7 +65,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\"}[30s])))",
+          "expr": "histogram_quantile(0.99, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\",expected_response=\"true\"}[30s])))",
           "legendFormat": "p99 {{run}}",
           "refId": "C"
         }
@@ -586,7 +586,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "tomcat_threads_busy_threads",
+          "expr": "tomcat_threads_busy_threads{name=\"http-nio-8080\"}",
           "legendFormat": "busy",
           "refId": "A"
         },
@@ -595,7 +595,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "tomcat_threads_current_threads",
+          "expr": "tomcat_threads_current_threads{name=\"http-nio-8080\"}",
           "legendFormat": "current",
           "refId": "B"
         },
@@ -604,7 +604,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "tomcat_threads_config_max_threads",
+          "expr": "tomcat_threads_config_max_threads{name=\"http-nio-8080\"}",
           "legendFormat": "max",
           "refId": "C"
         }

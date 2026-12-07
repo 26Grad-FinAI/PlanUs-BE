@@ -27,9 +27,10 @@ bash loadtest/run.sh spike  devmem-spike-1 loadtest/docker-compose.dev-memory.ym
 #    결과: loadtest/results/<실행 이름>/ (k6 요약, 컨테이너 CPU·메모리·스왑, 쿼리 통계, 앱 상태)
 
 # 4) 분석 — 사용자·서버·컨테이너 지표를 구간별로
-python loadtest/analysis/stages.py loadtest/results/base-stress-1 stress
-python loadtest/analysis/stages.py loadtest/results/base-spike-1  spike
-python loadtest/analysis/stages.py loadtest/results/base-spike-1  timeline
+python loadtest/analysis/stages.py stress     loadtest/results/base-stress-1
+python loadtest/analysis/stages.py spike      loadtest/results/base-spike-1
+python loadtest/analysis/stages.py bottleneck loadtest/results/base-stress-1
+python loadtest/analysis/stages.py judge      loadtest/results/base-stress-{1,2,3} loadtest/results/base-spike-{1,2,3}
 
 # 5) 정리
 docker compose -f loadtest/docker-compose.yml down       # 데이터 유지
@@ -70,7 +71,8 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 | `docker-compose.dev-memory.yml` | DEV EC2 메모리 조건(앱 526MiB + 스왑 2GiB, `MaxRAM=903m`) |
 | `k6/planus.js` | 사용자 세션 시나리오와 부하 프로필. 5,000명 전원 토큰을 테스트 키로 직접 서명 |
 | `grafana/` | 데이터 소스·대시보드 자동 등록 |
-| `analysis/stages.py` | 구간별 사용자·서버·컨테이너 지표 (v2) |
+| `analysis/stages.py` | 구간별 지표와 0-4 판정(단계 SLO, 첫 병목, 회복 시간, 여러 실행 집계) |
+| `batch-baseline.sh` | v2 기준선 배치(종류를 섞은 순서, 실행 사이 3분 휴식) |
 | `analysis/sample.sh` | 앱·DB 컨테이너 CPU·메모리·스왑 기록 |
 | `analysis/sample-k6.ps1` | k6 프로세스 CPU·메모리 기록 (부하 발생기 병목 확인) |
 | `analysis/power.ps1` | 전원 상태 확인(시작 전), 절전·전원 분리 검사(끝난 뒤) |

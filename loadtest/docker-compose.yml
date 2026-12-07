@@ -43,6 +43,7 @@ services:
       # 운영 Dockerfile과 같은 JVM 옵션(지정 없음 = 컨테이너 메모리의 25% 힙)을 그대로 쓴다
     ports:
       - "127.0.0.1:18080:8080"
+      - "127.0.0.1:19091:9091"   # 관리 포트(health·prometheus). 측정 대상 Tomcat 풀과 분리(T9)
     restart: unless-stopped   # DEV(docker-compose.dev.yml)와 같게. 메모리 부족으로 죽으면 다시 뜬다
     cpus: ${APP_CPUS:-2}
     mem_limit: ${APP_MEM:-1g}

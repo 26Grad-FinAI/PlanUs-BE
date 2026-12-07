@@ -2,6 +2,8 @@
 # 운영(dev)과 같은 코드·같은 JPA 설정을 쓰고, 다른 점은 아래뿐이다.
 #  - DB: 컨테이너 안 PostgreSQL
 #  - 지표: /actuator/prometheus 노출, HTTP 응답 시간 히스토그램
+#  - 관리 포트 분리(9091): 측정 인프라. 지표 수집이 측정 대상(8080 Tomcat 스레드 200개)과 같은 풀을 쓰면
+#    과부하 구간에서 수집이 끊긴다(T9). 기준선과 개선 후 모두 같은 설정으로 잰다. 운영 개선(#189)과는 별개다.
 #  - 배치 cron 비활성화: 측정 중 배치가 끼어들거나 LLM을 부르지 않게
 #  - 외부 키(Anthropic·RunPod·FCM·메일)는 비워 둔다. 측정 대상 API는 외부 호출이 없다.
 spring:
@@ -27,6 +29,8 @@ planus:
     recurring-cron: "-"
 
 management:
+  server:
+    port: 9091
   endpoints:
     web:
       exposure:
@@ -41,6 +45,9 @@ management:
       percentiles-histogram:
         http.server.requests: true
         hikaricp.connections.acquire: true
+      # SLO 경계를 버킷 경계로 둔다. "500ms·1초 이하 비율"을 보간 없이 읽는다
+      slo:
+        http.server.requests: 500ms,1s
 
 server:
   tomcat:

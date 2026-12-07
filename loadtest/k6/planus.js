@@ -14,6 +14,7 @@ import crypto from 'k6/crypto';
 import encoding from 'k6/encoding';
 import { check, group, sleep } from 'k6';
 import { Counter } from 'k6/metrics';
+import exec from 'k6/execution';
 
 const BASE = __ENV.BASE_URL || 'http://127.0.0.1:18080';
 const USERS = parseInt(__ENV.USERS || '5000', 10); // seed.sql 의 users 와 맞춘다 (id 1..USERS)
@@ -33,47 +34,57 @@ const ENDPOINTS = ['home_summary', 'home_calendar', 'home_recent', 'home_daily',
   'report_monthly', 'stats_monthly', 'feedback_latest'];
 
 // maxVUs 산정 (Little의 법칙: 동시 VU = 도착률 × 세션 시간)
-//  - 세션 하나는 순차 단계 평균 2.55개(1 + 0.5 + 0.3 + 0.25 + 0.2 + 0.3)와 쉬는 시간 평균 약 4.8초로 이뤄진다.
-//  - 서버가 무너져 단계마다 타임아웃(10초)에 가깝게 걸리면 세션 시간 ≈ 2.55 × 10 + 4.8 ≈ 30초.
-//    실패하면 세션을 그만두므로(아래) 실제로는 이보다 짧다.
-//  - spike 200세션/s × 30초 = 6,000 → 여유를 두고 10,000. k6 VU 하나는 이 PC에서 약 0.2MB.
+//  - 세션 = 순차 단계(홈 묶음 1 + 일별·등록·리포트·통계·피드백 최대 5) + 쉬는 시간(최대 3+3+1+5+3 = 15초).
+//  - 최악: 모든 단계가 10초 직전에 성공하면 포기하지 않으므로 6 × 10 + 15 = 75초.
+//    평균: 2.55단계 × 10 + 약 4.8초 ≈ 30초. 처음에는 평균으로 잡았다가 최악값으로 바꿨다(3차 리뷰).
+//  - spike 200 × 75 = 15,000, stress 120 × 75 = 9,000. VU 하나는 이 PC에서 약 0.2MB → 최대 약 3GB.
 //  - maxVUs만 크게 두면 안 된다. v1 stress 2차는 최대 VU 2,137로 상한(3,000)에 닿지 않았는데도 반복 2,925개를 버렸다.
 //    실행 중에 VU를 새로 만드는 속도가 도착을 못 따라간 것으로 보인다(추정). 그래서 필요한 만큼 미리 만들어 둔다.
-const MAX_VUS = parseInt(__ENV.MAX_VUS || '10000', 10);
+// stress 최고 단계. 기본 20~120. 개선 후 120까지 통과하면 같은 절차로 140, 160, … 을 이어 붙인다(0-4 상한 규칙).
+const STRESS_MAX = parseInt(__ENV.STRESS_MAX || '120', 10);
+const STRESS_RATES = Array.from({ length: Math.floor(STRESS_MAX / 20) }, (_, i) => 20 * (i + 1));
+const WORST_SESSION_S = 75;
+const MAX_VUS = parseInt(__ENV.MAX_VUS || String(Math.max(16000, (Math.max(STRESS_MAX, RATE * 10) * WORST_SESSION_S) + 1000)), 10);
 
 const profiles = {
   smoke: { executor: 'constant-vus', vus: 1, duration: '30s' },
   // 평상시 부하 (예열에도 쓴다)
+  // 평상시 부하(예열)와 고정 도착률 측정(무릎 지점 확인, 0-4)에 쓴다
   load: {
     executor: 'constant-arrival-rate', rate: RATE, timeUnit: '1s', duration: __ENV.DURATION || '5m',
-    preAllocatedVUs: 200, maxVUs: MAX_VUS,
+    preAllocatedVUs: Math.min(MAX_VUS, RATE * WORST_SESSION_S), maxVUs: MAX_VUS, // 도착률 × 최악 75초
   },
   // 한계점 찾기: 단계마다 30초 증가 + 2분 유지. 분석은 유지 구간의 앞 20초를 버린 100초.
   stress: {
     executor: 'ramping-arrival-rate', startRate: 5, timeUnit: '1s',
-    preAllocatedVUs: 4000, maxVUs: MAX_VUS, // 120세션/s × 최대 약 30초 ≈ 3,600
-    stages: [20, 40, 60, 80, 100, 120].flatMap((t) => [
+    preAllocatedVUs: STRESS_MAX * WORST_SESSION_S, maxVUs: MAX_VUS, // 최고 단계 × 최악 75초 (120 → 9,000)
+    stages: STRESS_RATES.flatMap((t) => [
       { target: t, duration: '30s' }, { target: t, duration: '2m' },
     ]),
   },
-  // 월말 결산 알림 직후: 평상시의 10배가 10초 만에 몰렸다가 빠진다
+  // 월말 결산 알림 직후: 평상시(초당 20세션)의 10배가 10초 만에 몰렸다가 빠진다. 전후는 조용한 시간대(5)
   spike: {
     executor: 'ramping-arrival-rate', startRate: 5, timeUnit: '1s',
-    preAllocatedVUs: 7000, maxVUs: MAX_VUS, // 200세션/s × 최대 약 30초 = 6,000
+    preAllocatedVUs: RATE * 10 * WORST_SESSION_S, maxVUs: MAX_VUS, // 200세션/s × 최악 75초 = 15,000
     stages: [
       { target: 5, duration: '1m' },
       { target: RATE * 10, duration: '10s' },
       { target: RATE * 10, duration: '1m' },
       { target: 5, duration: '10s' },
-      { target: 5, duration: '1m' },
+      // 회복을 끝까지 보려고 꼬리를 4분으로 둔다. 1분이면 "61초 만에 회복"과 "회복 못 함"을 구분할 수 없다
+      { target: 5, duration: '4m' },
     ],
   },
 };
 
 export const options = {
   scenarios: { [PROFILE]: profiles[PROFILE] },
+  // 응답 본문을 버린다. check는 상태 코드만 보므로 결과에 영향이 없고, VU가 1만 개를 넘을 때 k6 메모리를 크게 줄인다.
+  // 측정 조건이므로 기준선과 개선 후에 똑같이 적용한다(0-2). 본문이 필요한 요청만 responseType: 'text'를 준다.
+  discardResponseBodies: true,
   thresholds: {
-    // SLO (요청 단위). 타임아웃(10초)에 걸린 요청은 실패로 센다.
+    // SLO. 지연은 성공한 요청만으로, 실패(타임아웃 10초 포함)는 실패율로 따로 판정한다.
+    // 실패 요청을 지연에 넣으면 같은 실패가 두 번 세어진다. 세션 성공률은 analysis/stages.py 에서 판정한다.
     http_req_failed: ['rate<0.01'],
     'http_req_duration{expected_response:true}': ['p(95)<500', 'p(99)<1000'],
     // 실행 유효성: 반복을 하나라도 버렸으면 의도한 부하를 주지 못한 실행이다
@@ -101,8 +112,10 @@ function token(userId) {
 /** 시작 전 확인: 서명한 토큰이 서버에서 통과하는가 */
 export function setup() {
   const r = http.get(`${BASE}/api/home/summary?yearMonth=${ym(ASOF)}`,
-    { headers: { Authorization: `Bearer ${token(1)}` }, tags: { name: 'setup_check' } });
+    { headers: { Authorization: `Bearer ${token(1)}` }, tags: { name: 'setup_check' }, responseType: 'text' });
   if (r.status !== 200) throw new Error(`토큰 확인 실패: ${r.status} ${r.body}`);
+  // 시나리오 시작 시각. 요약 JSON(setup_data)에 남아 분석의 기준 시각(t0)이 된다. start_s 태그와 같은 기준이다
+  return { t0Ms: Date.now() };
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -117,14 +130,17 @@ function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
  * 요청이 실패하거나 타임아웃이면 사용자가 앱을 닫는다고 보고 세션을 끝낸다.
  */
 export default function () {
-  sessions.add(1);
+  // 세션 포기율은 '시작 시각' 기준으로 센다(0-4). 같은 창에서 포기 ÷ 시작으로 나누면, 급증 중에 시작한 세션이
+  // 급증이 끝난 뒤의 창에서 포기로 잡혀 회복 직후 포기율이 부푼다. 그래서 시작 시각을 10초 단위로 태그에 남긴다.
+  const startS = String(Math.floor((Date.now() - exec.scenario.startTime) / 10000) * 10);
+  sessions.add(1, { start_s: startS });
   const userId = 1 + Math.floor(Math.random() * USERS);
   const params = (name) => ({
     headers: { Authorization: `Bearer ${token(userId)}`, 'Content-Type': 'application/json' },
     tags: { name },
     timeout: TIMEOUT,
   });
-  const give = () => { abandoned.add(1); };
+  const give = () => { abandoned.add(1, { start_s: startS }); };
   const now = ASOF;
   const thisMonth = ym(now);
   const lastMonth = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
