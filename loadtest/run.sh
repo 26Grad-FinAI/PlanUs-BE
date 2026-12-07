@@ -30,6 +30,9 @@ if ! powershell -NoProfile -File loadtest/analysis/power.ps1 -Mode pre > "$OUT/p
   cat "$OUT/power-pre.txt"; echo "[$RUN] 전원이 연결돼 있지 않아 측정하지 않는다 (T18)" >&2; exit 2
 fi
 psql_db() { $C exec -T db psql -U planus -v ON_ERROR_STOP=1 "$@"; }
+# k6 는 컨테이너에서 돌린다(T23). 이름을 고정해 sample-k6.ps1 이 사용량을 읽는다
+K6_NAME=planus-loadtest-k6
+k6c() { docker rm -f "$K6_NAME" >/dev/null 2>&1 || true; $C --profile k6 run --rm -T --name "$K6_NAME" k6 "$@"; }
 wait_app() {
   for _ in $(seq 1 100); do
     [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:19091/actuator/health)" = 200 ] && return 0
@@ -51,7 +54,7 @@ if ! bash loadtest/analysis/env-check.sh "$C" "$OUT/env-pre.txt" >/dev/null; the
   grep FAIL "$OUT/env-pre.txt" >&2; echo "[$RUN] 측정 환경 조건을 만족하지 않아 측정하지 않는다 (env-pre.txt)" >&2; exit 3
 fi
 echo "[$RUN] 3) 예열"
-k6 run -q -e ASOF="$ASOF" -e PROFILE=load -e RATE=20 -e DURATION=3m -e OUT="$OUT/warmup-summary.json" loadtest/k6/planus.js > "$OUT/warmup.txt" 2>&1 || true
+k6c run -q -e ASOF="$ASOF" -e PROFILE=load -e RATE=20 -e DURATION=3m -e OUT="/results/$RUN/warmup-summary.json" /scripts/planus.js > "$OUT/warmup.txt" 2>&1 || true
 echo "[$RUN] 4) 통계 초기화"
 psql_db -d planus -c "SELECT pg_stat_statements_reset()" >/dev/null
 echo "[$RUN] 5) 측정 $PROFILE"
@@ -59,10 +62,8 @@ bash loadtest/analysis/sample.sh "$OUT/containers.csv" & SAMPLER=$!
 powershell -NoProfile -File loadtest/analysis/sample-k6.ps1 -Out "$OUT/k6-process.csv" &
 date +%s > "$OUT/start.txt"
 echo "profile=$PROFILE rate=$RATE duration=$DURATION stress_max=$STRESS_MAX template=$TEMPLATE extra=$EXTRA" > "$OUT/params.txt"
-K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
-K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true \
-  k6 run -q -e ASOF="$ASOF" -e PROFILE="$PROFILE" -e RATE="$RATE" -e DURATION="$DURATION" -e STRESS_MAX="$STRESS_MAX" -e OUT="$OUT/k6-summary.json" \
-    -o experimental-prometheus-rw --tag run="$RUN" loadtest/k6/planus.js > "$OUT/k6.txt" 2>&1 || true
+k6c run -q -e ASOF="$ASOF" -e PROFILE="$PROFILE" -e RATE="$RATE" -e DURATION="$DURATION" -e STRESS_MAX="$STRESS_MAX" -e OUT="/results/$RUN/k6-summary.json" \
+  -o experimental-prometheus-rw --tag run="$RUN" /scripts/planus.js > "$OUT/k6.txt" 2>&1 || true
 date +%s > "$OUT/end.txt"
 kill "$SAMPLER" 2>/dev/null || true
 echo "[$RUN] 6) 기록"
@@ -79,8 +80,8 @@ echo "[$RUN] 7) 유효성"
   dropped=$(python -c "import json,sys; m=json.load(open(sys.argv[1],encoding='utf-8'))['metrics']; print(int(m.get('dropped_iterations',{}).get('values',{}).get('count',0)))" "$OUT/k6-summary.json" 2>/dev/null || echo "?")
   echo "dropped_iterations=$dropped"
   [ "$dropped" = "0" ] || ok=0
-  # 부하 발생기의 임시 포트 고갈: 요청이 서버에 닿지 못했으므로 1건이라도 있으면 무효 (0-4, T21)
-  portx=$(grep -c 'Only one usage of each socket address' "$OUT/k6.txt" || true)
+  # 부하 발생기의 임시 포트·파일 핸들 고갈: 요청이 서버에 닿지 못했으므로 1건이라도 있으면 무효 (0-4, T21)
+  portx=$(grep -cE 'cannot assign requested address|too many open files' "$OUT/k6.txt" || true)
   echo "port_exhaustion_errors=$portx"
   [ "$portx" = "0" ] || ok=0
   # 부하 발생기 포화: k6 CPU 평균이 PC 전체(18스레드 = 1,800%)의 50% 이상이면 k6가 병목일 수 있다 (0-4, 가정)
@@ -98,6 +99,10 @@ for x in r:
 print(int(mn), best)" "$OUT/k6-process.csv" 2>/dev/null || echo "? ?")
   echo "win_avail_min_mib=${memv% *} paging_run_samples=${memv#* }"
   { [ "${memv% *}" != "?" ] && [ "${memv% *}" -ge 1024 ] && [ "${memv#* }" -lt 5 ]; } || ok=0
+  # WSL2 VM 메모리 부족: k6 가 VM 안에서 돌므로 VM 가용 메모리가 1GB 밑으로 내려가면 무효 (0-4, 7차)
+  vmmin=$(python -c "import csv,sys; v=[float(r['vm_avail_mib']) for r in csv.DictReader(open(sys.argv[1],encoding='utf-8-sig')) if r.get('vm_avail_mib')]; print(int(min(v)) if v else -1)" "$OUT/k6-process.csv" 2>/dev/null || echo "?")
+  echo "vm_avail_min_mib=$vmmin"
+  { [ "$vmmin" != "?" ] && [ "$vmmin" -ge 1024 ]; } || ok=0
   # 기준선 실행에서 앱이 재시작했으면 무효. DEV 메모리 실행(추가 compose)의 재시작·OOM은 결과로 기록한다
   if [ -z "$EXTRA" ] && ! grep -q "restarts=0 " "$OUT/app-state.txt"; then echo "app_restarted_in_baseline"; ok=0; fi
   [ "$ok" = 1 ] && echo "VALID" || echo "INVALID"

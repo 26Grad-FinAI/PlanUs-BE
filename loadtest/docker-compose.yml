@@ -48,6 +48,25 @@ services:
     cpus: ${APP_CPUS:-2}
     mem_limit: ${APP_MEM:-1g}
 
+  # 부하 발생기. Windows에서 돌리면 임시 포트(T21)와 소켓 닫기 스레드 한도(T23)에 걸려 Linux 컨테이너에서 돌린다.
+  # profiles 로 묶어 `up` 때는 뜨지 않고, run.sh 가 `run --rm` 으로 실행한다. 앱에는 compose 네트워크로 직접 붙는다.
+  k6:
+    image: grafana/k6:2.2.0
+    profiles: [k6]
+    user: root                 # 결과 파일을 호스트 폴더에 쓴다
+    environment:
+      BASE_URL: http://app:8080
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM: "true"
+    sysctls:
+      net.ipv4.ip_local_port_range: "1024 65535"
+      net.ipv4.tcp_tw_reuse: "1"
+    ulimits:
+      nofile: { soft: 1048576, hard: 1048576 }
+    volumes:
+      - ./k6:/scripts:ro
+      - ./results:/results
+
   prometheus:
     image: prom/prometheus:v3.5.0
     command:

@@ -3,12 +3,10 @@
 #   bash loadtest/analysis/env-check.sh <compose 명령> <출력 파일>
 # 기준선과 개선 후의 환경이 같았다는 증거이자, 사람의 기억에 맡기던 조건을 검사로 바꾼 것이다(T18).
 # 하나라도 어기면 종료 코드 1 → run.sh 가 측정하지 않는다.
-#  1) WSL2 VM: .wslconfig(memory=8GB, swap=4GB)가 적용됐는가 — MemTotal 7~8.5GiB, SwapTotal 4GiB
-#  2) Windows 메모리: 가용 − (8GiB − 현재 vmmem) ≥ k6 예상치 + 2GiB
-#     (WSL2 VM이 상한까지 커져도 k6와 여유가 남는가. k6 예상치는 사전 확인에서 잰 값, 없으면 4GiB)
+#  1) WSL2 VM: .wslconfig(memory=16GB, swap=4GB)가 적용됐는가 — MemTotal 15~17GiB, SwapTotal 4GiB
+#  2) Windows 메모리: 가용 − (16GiB − 현재 vmmem) ≥ 2GiB (VM이 상한까지 커져도 Windows에 여유가 남는가. k6는 VM 안에서 돈다)
 #  3) Windows Update 일시 중지(배치 중간에 설치·재시작이 끼어들지 않게)
 #  4) Prometheus 가 앱 관리 포트(app:9091)를 수집 중인가 (T19)
-#  6) Windows 임시 포트 범위가 20000부터 45535개인가 (T21)
 #  5) 앱 컨테이너 cgroup 한도와 JVM 힙 상한 (기록만. DEV 메모리 실행이면 526MiB / 스왑 2GiB 여야 한다)
 export MSYS_NO_PATHCONV=1
 C="$1"; OUT="$2"
@@ -18,20 +16,13 @@ ok=1
   mt=$($C exec -T db awk '/^MemTotal/{print int($2/1024)}' /proc/meminfo | tr -d '\r')
   st=$($C exec -T db awk '/^SwapTotal/{print int($2/1024)}' /proc/meminfo | tr -d '\r')
   echo "vm_mem_mib=$mt vm_swap_mib=$st docker_mem_bytes=$(docker info --format '{{.MemTotal}}')"
-  if [ "${mt:-0}" -lt 7000 ] || [ "${mt:-0}" -gt 8700 ] || [ "${st:-0}" -ne 4096 ]; then echo "FAIL .wslconfig(memory=8GB, swap=4GB)가 적용되지 않음"; ok=0; fi
+  if [ "${mt:-0}" -lt 15000 ] || [ "${mt:-0}" -gt 17000 ] || [ "${st:-0}" -ne 4096 ]; then echo "FAIL .wslconfig(memory=16GB, swap=4GB)가 적용되지 않음"; ok=0; fi
 
   echo "== Windows 메모리"
-  est=4096
-  [ -f loadtest/results/k6-precheck-mib.txt ] && est=$(cat loadtest/results/k6-precheck-mib.txt)
   read -r avail vmmem < <(powershell -NoProfile -Command "\$m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; \$v=(Get-Process vmmem* -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum/1MB; '{0} {1}' -f \$m.AvailableMBytes, [math]::Round(\$v)" | tr -d '\r')
-  head=$((avail - (8192 - vmmem)))
-  echo "win_avail_mib=$avail vmmem_mib=$vmmem headroom_mib=$head need_mib=$((est + 2048)) (k6 예상치 $est)"
-  if [ "$head" -lt $((est + 2048)) ]; then echo "FAIL 메모리 여유 부족: 다른 앱을 닫는다"; ok=0; fi
-
-  echo "== Windows 임시 포트 범위"
-  ports=$(powershell -NoProfile -Command "\$s=Get-NetTCPSetting -SettingName Internet; '{0} {1}' -f \$s.DynamicPortRangeStartPort, \$s.DynamicPortRangeNumberOfPorts" | tr -d '')
-  echo "dynamic_port_start_num=$ports"
-  [ "$ports" = "20000 45535" ] || { echo "FAIL 임시 포트 범위가 20000부터 45535개가 아님 (T21)"; ok=0; }
+  head=$((avail - (16384 - vmmem)))
+  echo "win_avail_mib=$avail vmmem_mib=$vmmem headroom_mib=$head need_mib=2048"
+  if [ "$head" -lt 2048 ]; then echo "FAIL 메모리 여유 부족: 다른 앱을 닫는다"; ok=0; fi
 
   echo "== Windows Update"
   # Windows 11 26200 은 일시 중지 만료 시각(PauseUpdatesExpiryTime)을 남기지 않는다(T20).
