@@ -8,6 +8,7 @@
 #     (WSL2 VM이 상한까지 커져도 k6와 여유가 남는가. k6 예상치는 사전 확인에서 잰 값, 없으면 4GiB)
 #  3) Windows Update 일시 중지(배치 중간에 설치·재시작이 끼어들지 않게)
 #  4) Prometheus 가 앱 관리 포트(app:9091)를 수집 중인가 (T19)
+#  6) Windows 임시 포트 범위가 20000부터 45535개인가 (T21)
 #  5) 앱 컨테이너 cgroup 한도와 JVM 힙 상한 (기록만. DEV 메모리 실행이면 526MiB / 스왑 2GiB 여야 한다)
 export MSYS_NO_PATHCONV=1
 C="$1"; OUT="$2"
@@ -26,6 +27,11 @@ ok=1
   head=$((avail - (8192 - vmmem)))
   echo "win_avail_mib=$avail vmmem_mib=$vmmem headroom_mib=$head need_mib=$((est + 2048)) (k6 예상치 $est)"
   if [ "$head" -lt $((est + 2048)) ]; then echo "FAIL 메모리 여유 부족: 다른 앱을 닫는다"; ok=0; fi
+
+  echo "== Windows 임시 포트 범위"
+  ports=$(powershell -NoProfile -Command "\$s=Get-NetTCPSetting -SettingName Internet; '{0} {1}' -f \$s.DynamicPortRangeStartPort, \$s.DynamicPortRangeNumberOfPorts" | tr -d '')
+  echo "dynamic_port_start_num=$ports"
+  [ "$ports" = "20000 45535" ] || { echo "FAIL 임시 포트 범위가 20000부터 45535개가 아님 (T21)"; ok=0; }
 
   echo "== Windows Update"
   # Windows 11 26200 은 일시 중지 만료 시각(PauseUpdatesExpiryTime)을 남기지 않는다(T20).

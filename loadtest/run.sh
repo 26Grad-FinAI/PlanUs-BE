@@ -79,6 +79,10 @@ echo "[$RUN] 7) 유효성"
   dropped=$(python -c "import json,sys; m=json.load(open(sys.argv[1],encoding='utf-8'))['metrics']; print(int(m.get('dropped_iterations',{}).get('values',{}).get('count',0)))" "$OUT/k6-summary.json" 2>/dev/null || echo "?")
   echo "dropped_iterations=$dropped"
   [ "$dropped" = "0" ] || ok=0
+  # 부하 발생기의 임시 포트 고갈: 요청이 서버에 닿지 못했으므로 1건이라도 있으면 무효 (0-4, T21)
+  portx=$(grep -c 'Only one usage of each socket address' "$OUT/k6.txt" || true)
+  echo "port_exhaustion_errors=$portx"
+  [ "$portx" = "0" ] || ok=0
   # 부하 발생기 포화: k6 CPU 평균이 PC 전체(18스레드 = 1,800%)의 50% 이상이면 k6가 병목일 수 있다 (0-4, 가정)
   k6cpu=$(python -c "import csv,sys; v=[float(r['k6_cpu_pct']) for r in csv.DictReader(open(sys.argv[1],encoding='utf-8-sig')) if r['k6_cpu_pct']]; print(round(sum(v)/len(v)) if v else -1)" "$OUT/k6-process.csv" 2>/dev/null || echo "?")
   echo "k6_cpu_avg_pct=$k6cpu"
@@ -98,5 +102,6 @@ print(int(mn), best)" "$OUT/k6-process.csv" 2>/dev/null || echo "? ?")
   if [ -z "$EXTRA" ] && ! grep -q "restarts=0 " "$OUT/app-state.txt"; then echo "app_restarted_in_baseline"; ok=0; fi
   [ "$ok" = 1 ] && echo "VALID" || echo "INVALID"
 } > "$OUT/validity.txt" 2>&1
-grep -v '^time=' "$OUT/k6.txt" | head -20
+# head 가 먼저 닫혀 grep 이 SIGPIPE 로 끝나면 pipefail 때문에 실행 전체가 실패 처리된다(T22)
+grep -v '^time=' "$OUT/k6.txt" | head -20 || true
 cat "$OUT/app-state.txt" "$OUT/validity.txt"
