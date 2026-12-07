@@ -58,6 +58,8 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 | `seed/seed.sql` | 합성 사용자·지출·수입·예산. 난수 시드 고정 |
 | `k6/planus.js` | 사용자 세션 시나리오와 부하 프로필 |
 | `grafana/` | 데이터 소스·대시보드 자동 등록 |
+| `analysis/stages.py` | stress 단계별 지표 추출 (`python loadtest/analysis/stages.py <시작> <끝> 10,20,40,60,80,100,120`) |
+| `analysis/timeline.py` | 15초 간격 타임라인 추출 (spike 분석) |
 
 ## 주의
 
