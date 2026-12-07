@@ -17,6 +17,8 @@ services:
       -c max_connections=100
     ports:
       - "127.0.0.1:5436:5432"
+    # Docker 기본 /dev/shm(64MB)로는 병렬 VACUUM 이 공유 메모리를 못 잡는다(T15). RDS에는 이런 제한이 없다
+    shm_size: 256m
     cpus: ${DB_CPUS:-2}
     mem_limit: ${DB_MEM:-1g}
     healthcheck:
@@ -41,6 +43,7 @@ services:
       # 운영 Dockerfile과 같은 JVM 옵션(지정 없음 = 컨테이너 메모리의 25% 힙)을 그대로 쓴다
     ports:
       - "127.0.0.1:18080:8080"
+    restart: unless-stopped   # DEV(docker-compose.dev.yml)와 같게. 메모리 부족으로 죽으면 다시 뜬다
     cpus: ${APP_CPUS:-2}
     mem_limit: ${APP_MEM:-1g}
 
@@ -48,7 +51,10 @@ services:
     image: prom/prometheus:v3.5.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.time=30d
+      # k6 지표를 remote write 로 받는다 (사용자 체감 지표를 서버 지표와 같은 시간축에서 보기 위해)
+      - --web.enable-remote-write-receiver
+      - --enable-feature=native-histograms
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus

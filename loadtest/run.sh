@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# 표준 실행 절차 (#186). 실행마다 같은 출발점에서 시작한다.
+#   loadtest/run.sh <profile> <실행 이름> [추가 compose 파일]
+#   예) loadtest/run.sh stress base-stress-1
+#       loadtest/run.sh spike  devmem-spike-1 loadtest/docker-compose.dev-memory.yml
+#
+# 1) DB를 템플릿(planus_template)으로 되돌린다     — 이전 실행이 더한 행 제거
+# 2) DB·앱 재시작, CHECKPOINT                       — 캐시·JIT를 매번 같은 상태에서 시작
+# 3) 예열: 초당 20세션 3분                          — JIT·커넥션 풀·DB 캐시를 평상시 수준으로
+# 4) pg_stat_statements 초기화                     — 예열·이전 실행의 쿼리를 빼고 이 실행만
+# 5) 측정 (k6 → 요약 JSON + Prometheus remote write, 컨테이너 샘플러)
+# 6) 쿼리 통계, 앱 재시작·OOM 여부 기록
+set -euo pipefail
+export MSYS_NO_PATHCONV=1
+PROFILE="$1"; RUN="$2"; EXTRA="${3:-}"
+ASOF="${ASOF:-2026-12-06}"   # seed.sql 의 asof 와 같게
+C="docker compose -f loadtest/docker-compose.yml${EXTRA:+ -f $EXTRA}"
+OUT="loadtest/results/$RUN"
+mkdir -p "$OUT"
+psql_db() { $C exec -T db psql -U planus -v ON_ERROR_STOP=1 "$@"; }
+wait_app() {
+  for _ in $(seq 1 100); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/actuator/health)" = 200 ] && return 0
+    sleep 3
+  done
+  echo "앱이 뜨지 않음" >&2; exit 1
+}
+
+echo "[$RUN] 1) DB 되돌리기"
+$C stop app >/dev/null
+psql_db -d postgres -c "DROP DATABASE IF EXISTS planus WITH (FORCE)" -c "CREATE DATABASE planus TEMPLATE planus_template" >/dev/null
+echo "[$RUN] 2) DB·앱 재시작"
+$C restart db >/dev/null
+until $C exec -T db pg_isready -U planus -d planus >/dev/null 2>&1; do sleep 1; done
+psql_db -d planus -c "CHECKPOINT" >/dev/null
+$C up -d app >/dev/null
+wait_app
+echo "[$RUN] 3) 예열"
+k6 run -q -e ASOF="$ASOF" -e PROFILE=load -e RATE=20 -e DURATION=3m -e OUT="$OUT/warmup-summary.json" loadtest/k6/planus.js > "$OUT/warmup.txt" 2>&1 || true
+echo "[$RUN] 4) 통계 초기화"
+psql_db -d planus -c "SELECT pg_stat_statements_reset()" >/dev/null
+echo "[$RUN] 5) 측정 $PROFILE"
+bash loadtest/analysis/sample.sh "$OUT/containers.csv" & SAMPLER=$!
+date +%s > "$OUT/start.txt"
+K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
+K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true \
+  k6 run -q -e ASOF="$ASOF" -e PROFILE="$PROFILE" -e RATE=20 -e OUT="$OUT/k6-summary.json" \
+    -o experimental-prometheus-rw --tag run="$RUN" loadtest/k6/planus.js > "$OUT/k6.txt" 2>&1 || true
+date +%s > "$OUT/end.txt"
+kill "$SAMPLER" 2>/dev/null || true
+echo "[$RUN] 6) 기록"
+psql_db -d planus -c "SELECT calls, round(total_exec_time::numeric) total_ms, round(mean_exec_time::numeric,2) mean_ms,
+  round((100*total_exec_time/sum(total_exec_time) over())::numeric,1) pct, rows/greatest(calls,1) rows_per_call,
+  left(regexp_replace(query,'\s+',' ','g'),160) q
+  FROM pg_stat_statements WHERE dbid=(SELECT oid FROM pg_database WHERE datname='planus')
+  ORDER BY total_exec_time DESC LIMIT 12" > "$OUT/pg-stat-statements.txt"
+docker inspect planus-loadtest-app-1 --format 'restarts={{.RestartCount}} oom={{.State.OOMKilled}} running={{.State.Running}}' > "$OUT/app-state.txt"
+grep -v '^time=' "$OUT/k6.txt" | head -20
+cat "$OUT/app-state.txt"

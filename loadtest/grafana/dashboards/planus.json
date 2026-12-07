@@ -2,13 +2,243 @@
   "uid": "planus-loadtest",
   "title": "PlanUs 부하 테스트",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
     "to": "now"
   },
   "panels": [
+    {
+      "type": "timeseries",
+      "title": "사용자(k6) 응답 시간 p50·p95·p99",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\"}[30s])))",
+          "legendFormat": "p50 {{run}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\"}[30s])))",
+          "legendFormat": "p95 {{run}}",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (run) (rate(k6_http_req_duration_seconds{name!=\"setup_check\"}[30s])))",
+          "legendFormat": "p99 {{run}}",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "사용자(k6) 처리량·실패",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (run) (rate(k6_http_reqs_total{name!=\"setup_check\"}[30s]))",
+          "legendFormat": "req/s {{run}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (run) (rate(k6_http_reqs_total{name!=\"setup_check\",expected_response=\"false\"}[30s]))",
+          "legendFormat": "실패/s {{run}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "세션 시작·중도 포기·버린 반복",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (run) (rate(k6_planus_sessions_total[30s]))",
+          "legendFormat": "시작/s {{run}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (run) (rate(k6_planus_sessions_abandoned_total[30s]))",
+          "legendFormat": "포기/s {{run}}",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (run) (rate(k6_dropped_iterations_total[30s]))",
+          "legendFormat": "버림/s {{run}}",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "k6 가상 사용자",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "k6_vus",
+          "legendFormat": "활성 {{run}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "k6_vus_max",
+          "legendFormat": "할당 {{run}}",
+          "refId": "B"
+        }
+      ]
+    },
     {
       "type": "timeseries",
       "title": "요청 처리량 (req/s, URI별)",
@@ -18,7 +248,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 16,
         "w": 12,
         "h": 8
       },
@@ -62,7 +292,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 16,
         "w": 12,
         "h": 8
       },
@@ -115,7 +345,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 24,
         "w": 12,
         "h": 8
       },
@@ -159,7 +389,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 8,
+        "y": 24,
         "w": 12,
         "h": 8
       },
@@ -203,7 +433,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 32,
         "w": 12,
         "h": 8
       },
@@ -274,7 +504,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 16,
+        "y": 32,
         "w": 12,
         "h": 8
       },
@@ -327,7 +557,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -389,7 +619,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 24,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -442,7 +672,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 48,
         "w": 12,
         "h": 8
       },
@@ -495,7 +725,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 32,
+        "y": 48,
         "w": 12,
         "h": 8
       },

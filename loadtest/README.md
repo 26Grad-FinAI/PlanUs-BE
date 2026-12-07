@@ -11,33 +11,41 @@
 ## 실행
 
 ```bash
-# 1) 앱 빌드 후 환경 기동 (앱 2 vCPU·1GB, DB 2 vCPU·1GB 로 제한)
+# 1) 앱 빌드 후 환경 기동 (앱 2 vCPU·1GiB, DB 2 vCPU·1GiB 로 제한)
 ./gradlew bootJar
 docker compose -f loadtest/docker-compose.yml up -d --build
-#    자원 제한 바꾸기: APP_CPUS=2 APP_MEM=2g DB_CPUS=2 DB_MEM=1g docker compose ... up -d
 
-# 2) 앱이 Flyway 마이그레이션을 끝내면(health 200) 합성 데이터 넣기 — 약 2분
-curl -s localhost:18080/actuator/health
-docker compose -f loadtest/docker-compose.yml exec -T db \
-  psql -U planus -d planus -v users=5000 -v months=12 < loadtest/seed/seed.sql
+# 2) 앱이 Flyway 마이그레이션을 끝내면(health 200) 합성 데이터 → 정리 → 템플릿. 한 번만, 약 3분
+curl -s 127.0.0.1:18080/actuator/health
+docker compose -f loadtest/docker-compose.yml exec -T db   psql -U planus -d planus -v users=5000 -v months=12 -v asof=2026-12-06 < loadtest/seed/seed.sql
+bash loadtest/seed/make-template.sh        # VACUUM (ANALYZE) → CHECKPOINT → planus_template
 
-# 3) 부하
-mkdir -p loadtest/results
-k6 run -e PROFILE=smoke  loadtest/k6/planus.js            # 스크립트 확인 30초
-k6 run -e PROFILE=stress loadtest/k6/planus.js            # 한계점 찾기 약 18분
-k6 run -e PROFILE=spike -e RATE=20 loadtest/k6/planus.js  # 월말 알림 직후 급증 약 3.5분
-k6 run -e PROFILE=load  -e RATE=30 loadtest/k6/planus.js  # 일정 부하 5분
+# 3) 측정 — 표준 절차(DB 복원 → 재시작 → CHECKPOINT → 예열 3분 → 통계 초기화 → 측정 → 기록)
+bash loadtest/run.sh stress base-stress-1                       # 한계점 찾기 약 15분 (+준비 약 4분)
+bash loadtest/run.sh spike  base-spike-1                        # 월말 알림 직후 급증 약 3.5분
+bash loadtest/run.sh spike  devmem-spike-1 loadtest/docker-compose.dev-memory.yml   # DEV 메모리 조건
+#    결과: loadtest/results/<실행 이름>/ (k6 요약, 컨테이너 CPU·메모리·스왑, 쿼리 통계, 앱 상태)
 
-# 4) 정리
+# 4) 분석 — 사용자·서버·컨테이너 지표를 구간별로
+python loadtest/analysis/stages.py loadtest/results/base-stress-1 stress
+python loadtest/analysis/stages.py loadtest/results/base-spike-1  spike
+python loadtest/analysis/stages.py loadtest/results/base-spike-1  timeline
+
+# 5) 정리
 docker compose -f loadtest/docker-compose.yml down       # 데이터 유지
 docker compose -f loadtest/docker-compose.yml down -v    # 데이터까지 삭제
 ```
+
+규칙:
+- 개선 전후 비교는 **같은 절차로 3회 이상** 돌려 범위로 보고한다. 이 PC는 하이브리드 CPU라 실행마다 흔들린다.
+- k6 요약의 `버린 반복`이 0이 아니면 그 실행은 의도한 부하를 주지 못한 것이다(`dropped_iterations` 임계값 FAIL).
+- 클라이언트 타임아웃은 10초(`-e TIMEOUT=`). 요청이 실패하면 세션을 그만둔다.
 
 ## 보는 곳
 
 | 도구 | 주소 | 용도 |
 |---|---|---|
-| Grafana | http://localhost:3000 → PlanUs › PlanUs 부하 테스트 | URI별 처리량·p95·p99, HikariCP, Tomcat 스레드, CPU, 힙, GC |
+| Grafana | http://localhost:3000 → PlanUs › PlanUs 부하 테스트 | 사용자(k6) p95·p99·실패, URI별 서버 p95·p99, HikariCP, Tomcat 스레드, CPU, 힙, GC |
 | Prometheus | http://localhost:9090 | 지표 직접 질의 |
 | pg_stat_statements | `docker compose -f loadtest/docker-compose.yml exec db psql -U planus -d planus` | 쿼리별 호출 수·누적 시간 |
 
@@ -55,11 +63,15 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 |---|---|
 | `docker-compose.yml` | 앱(운영 Dockerfile 그대로)·DB(pg_stat_statements)·Prometheus·Grafana |
 | `../src/main/resources/application-loadtest.yaml` | 지표 노출, 배치 cron 끄기. 그 밖의 설정은 운영과 같다 |
-| `seed/seed.sql` | 합성 사용자·지출·수입·예산. 난수 시드 고정 |
-| `k6/planus.js` | 사용자 세션 시나리오와 부하 프로필 |
+| `seed/seed.sql` | 합성 사용자·지출·수입·예산. 난수 시드와 기준일(`asof`) 고정 |
+| `seed/make-template.sh` | 정리(VACUUM·CHECKPOINT) 후 템플릿 DB 생성 |
+| `run.sh` | 표준 실행 절차 |
+| `docker-compose.dev-memory.yml` | DEV EC2 메모리 조건(앱 526MiB + 스왑 2GiB, `MaxRAM=903m`) |
+| `k6/planus.js` | 사용자 세션 시나리오와 부하 프로필. 5,000명 전원 토큰을 테스트 키로 직접 서명 |
 | `grafana/` | 데이터 소스·대시보드 자동 등록 |
-| `analysis/stages.py` | stress 단계별 지표 추출 (`python loadtest/analysis/stages.py <시작> <끝> 10,20,40,60,80,100,120`) |
-| `analysis/timeline.py` | 15초 간격 타임라인 추출 (spike 분석) |
+| `analysis/stages.py` | 구간별 사용자·서버·컨테이너 지표 (v2) |
+| `analysis/sample.sh` | 앱·DB 컨테이너 CPU·메모리·스왑 기록 |
+| `analysis/stages_v1.py`, `analysis/timeline.py` | v1 결과 재추출용 |
 
 ## 주의
 
