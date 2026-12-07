@@ -10,6 +10,9 @@
 # 4) pg_stat_statements 초기화                     — 예열·이전 실행의 쿼리를 빼고 이 실행만
 # 5) 측정 (k6 → 요약 JSON + Prometheus remote write, 컨테이너 샘플러)
 # 6) 쿼리 통계, 앱 재시작·OOM 여부 기록
+# 7) 유효성 판정: 절전·전원 분리·버린 반복이 있었으면 INVALID (validity.txt)
+#
+# 전제: 전원 연결, 노트북 덮개 열림, Windows 전원 모드 '최고 성능'. 배터리면 시작하지 않는다(T18).
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 PROFILE="$1"; RUN="$2"; EXTRA="${3:-}"
@@ -17,6 +20,9 @@ ASOF="${ASOF:-2026-12-06}"   # seed.sql 의 asof 와 같게
 C="docker compose -f loadtest/docker-compose.yml${EXTRA:+ -f $EXTRA}"
 OUT="loadtest/results/$RUN"
 mkdir -p "$OUT"
+if ! powershell -NoProfile -File loadtest/analysis/power.ps1 -Mode pre > "$OUT/power-pre.txt"; then
+  cat "$OUT/power-pre.txt"; echo "[$RUN] 전원이 연결돼 있지 않아 측정하지 않는다 (T18)" >&2; exit 2
+fi
 psql_db() { $C exec -T db psql -U planus -v ON_ERROR_STOP=1 "$@"; }
 wait_app() {
   for _ in $(seq 1 100); do
@@ -41,6 +47,7 @@ echo "[$RUN] 4) 통계 초기화"
 psql_db -d planus -c "SELECT pg_stat_statements_reset()" >/dev/null
 echo "[$RUN] 5) 측정 $PROFILE"
 bash loadtest/analysis/sample.sh "$OUT/containers.csv" & SAMPLER=$!
+powershell -NoProfile -File loadtest/analysis/sample-k6.ps1 -Out "$OUT/k6-process.csv" &
 date +%s > "$OUT/start.txt"
 K6_PROMETHEUS_RW_SERVER_URL=http://127.0.0.1:9090/api/v1/write \
 K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true \
@@ -55,5 +62,14 @@ psql_db -d planus -c "SELECT calls, round(total_exec_time::numeric) total_ms, ro
   FROM pg_stat_statements WHERE dbid=(SELECT oid FROM pg_database WHERE datname='planus')
   ORDER BY total_exec_time DESC LIMIT 12" > "$OUT/pg-stat-statements.txt"
 docker inspect planus-loadtest-app-1 --format 'restarts={{.RestartCount}} oom={{.State.OOMKilled}} running={{.State.Running}}' > "$OUT/app-state.txt"
+echo "[$RUN] 7) 유효성"
+{
+  ok=1
+  powershell -NoProfile -File loadtest/analysis/power.ps1 -Mode post -Start "$(cat "$OUT/start.txt")" -End "$(cat "$OUT/end.txt")" || ok=0
+  dropped=$(python -c "import json,sys; m=json.load(open(sys.argv[1],encoding='utf-8'))['metrics']; print(int(m.get('dropped_iterations',{}).get('values',{}).get('count',0)))" "$OUT/k6-summary.json" 2>/dev/null || echo "?")
+  echo "dropped_iterations=$dropped"
+  [ "$dropped" = "0" ] || ok=0
+  [ "$ok" = 1 ] && echo "VALID" || echo "INVALID"
+} > "$OUT/validity.txt" 2>&1
 grep -v '^time=' "$OUT/k6.txt" | head -20
-cat "$OUT/app-state.txt"
+cat "$OUT/app-state.txt" "$OUT/validity.txt"

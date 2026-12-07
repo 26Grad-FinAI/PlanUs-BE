@@ -37,6 +37,7 @@ docker compose -f loadtest/docker-compose.yml down -v    # 데이터까지 삭�
 ```
 
 규칙:
+- **전원 연결, 노트북 덮개 열림, Windows 전원 모드 '최고 성능'**에서 잰다. 배터리면 `run.sh`가 시작하지 않고, 측정 중 절전·전원 분리·버린 반복이 있으면 `validity.txt`가 INVALID다(T18).
 - 개선 전후 비교는 **같은 절차로 3회 이상** 돌려 범위로 보고한다. 이 PC는 하이브리드 CPU라 실행마다 흔들린다.
 - k6 요약의 `버린 반복`이 0이 아니면 그 실행은 의도한 부하를 주지 못한 것이다(`dropped_iterations` 임계값 FAIL).
 - 클라이언트 타임아웃은 10초(`-e TIMEOUT=`). 요청이 실패하면 세션을 그만둔다.
@@ -71,6 +72,8 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 | `grafana/` | 데이터 소스·대시보드 자동 등록 |
 | `analysis/stages.py` | 구간별 사용자·서버·컨테이너 지표 (v2) |
 | `analysis/sample.sh` | 앱·DB 컨테이너 CPU·메모리·스왑 기록 |
+| `analysis/sample-k6.ps1` | k6 프로세스 CPU·메모리 기록 (부하 발생기 병목 확인) |
+| `analysis/power.ps1` | 전원 상태 확인(시작 전), 절전·전원 분리 검사(끝난 뒤) |
 | `analysis/stages_v1.py`, `analysis/timeline.py` | v1 결과 재추출용 |
 
 ## 주의

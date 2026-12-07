@@ -37,6 +37,8 @@ const ENDPOINTS = ['home_summary', 'home_calendar', 'home_recent', 'home_daily',
 //  - 서버가 무너져 단계마다 타임아웃(10초)에 가깝게 걸리면 세션 시간 ≈ 2.55 × 10 + 4.8 ≈ 30초.
 //    실패하면 세션을 그만두므로(아래) 실제로는 이보다 짧다.
 //  - spike 200세션/s × 30초 = 6,000 → 여유를 두고 10,000. k6 VU 하나는 이 PC에서 약 0.2MB.
+//  - maxVUs만 크게 두면 안 된다. v1 stress 2차는 최대 VU 2,137로 상한(3,000)에 닿지 않았는데도 반복 2,925개를 버렸다.
+//    실행 중에 VU를 새로 만드는 속도가 도착을 못 따라간 것으로 보인다(추정). 그래서 필요한 만큼 미리 만들어 둔다.
 const MAX_VUS = parseInt(__ENV.MAX_VUS || '10000', 10);
 
 const profiles = {
@@ -49,7 +51,7 @@ const profiles = {
   // 한계점 찾기: 단계마다 30초 증가 + 2분 유지. 분석은 유지 구간의 앞 20초를 버린 100초.
   stress: {
     executor: 'ramping-arrival-rate', startRate: 5, timeUnit: '1s',
-    preAllocatedVUs: 500, maxVUs: MAX_VUS,
+    preAllocatedVUs: 4000, maxVUs: MAX_VUS, // 120세션/s × 최대 약 30초 ≈ 3,600
     stages: [20, 40, 60, 80, 100, 120].flatMap((t) => [
       { target: t, duration: '30s' }, { target: t, duration: '2m' },
     ]),
@@ -57,7 +59,7 @@ const profiles = {
   // 월말 결산 알림 직후: 평상시의 10배가 10초 만에 몰렸다가 빠진다
   spike: {
     executor: 'ramping-arrival-rate', startRate: 5, timeUnit: '1s',
-    preAllocatedVUs: 1000, maxVUs: MAX_VUS,
+    preAllocatedVUs: 7000, maxVUs: MAX_VUS, // 200세션/s × 최대 약 30초 = 6,000
     stages: [
       { target: 5, duration: '1m' },
       { target: RATE * 10, duration: '10s' },

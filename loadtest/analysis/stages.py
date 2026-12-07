@@ -46,12 +46,32 @@ def containers(run_dir):
     return rows
 
 
+def k6proc(run_dir):
+    """k6 프로세스 CPU·메모리 (sample-k6.ps1)"""
+    rows = []
+    path = os.path.join(run_dir, "k6-process.csv")
+    if not os.path.exists(path):
+        return rows
+    with open(path, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            try:
+                rows.append((int(r["epoch"]), float(r["k6_cpu_pct"] or "nan"), float(r["k6_ws_mib"] or "nan")))
+            except ValueError:
+                continue
+    return rows
+
+
+def kstat(rows, a, b, idx, fn):
+    vals = [r[idx] for r in rows if a <= r[0] <= b and not math.isnan(r[idx])]
+    return fn(vals) if vals else NAN
+
+
 def cstat(rows, c, a, b, idx, fn):
     vals = [r[idx] for r in rows if r[1] == c and a <= r[0] <= b and not math.isnan(r[idx])]
     return fn(vals) if vals else NAN
 
 
-def window(run, rows, a, b):
+def window(run, rows, a, b, krows=()):
     """구간 [a, b] 의 지표 묶음"""
     w = f"{b - a}s"
     k6 = f'run="{run}",name!="setup_check"'
@@ -84,6 +104,9 @@ def window(run, rows, a, b):
         "DB CPU%": cstat(rows, "db", a, b, 2, lambda v: sum(v) / len(v)),
         "앱메모리MiB최대": cstat(rows, "app", a, b, 3, max) / MiB,
         "앱스왑MiB최대": cstat(rows, "app", a, b, 4, max) / MiB,
+        # 부하 발생기 자체가 막혔는지: 100 = 논리 코어 1개. 이 PC는 18스레드
+        "k6 CPU%": kstat(krows, a, b, 1, lambda v: sum(v) / len(v)),
+        "k6 메모리MiB최대": kstat(krows, a, b, 2, max),
     }
 
 
@@ -111,6 +134,7 @@ def main(run_dir, mode):
     start = int(open(os.path.join(run_dir, "start.txt")).read())
     end = int(open(os.path.join(run_dir, "end.txt")).read())
     rows = containers(run_dir)
+    krows = k6proc(run_dir)
     t0 = find_t0(run, start, end)
     print(f"run={run} t0={t0}")
     out = []
@@ -118,18 +142,18 @@ def main(run_dir, mode):
         off = 0
         for rate in [20, 40, 60, 80, 100, 120]:
             off += 30
-            out.append((rate, window(run, rows, t0 + off + 20, t0 + off + 120)))
+            out.append((rate, window(run, rows, t0 + off + 20, t0 + off + 120, krows)))
             off += 120
         print_table("목표 세션/s", out)
     elif mode == "spike":
         # 1분 평상시(5) → 10초 증가 → 1분 200 → 10초 감소 → 1분 회복
         for label, a, b in [("평상시 5/s", t0 + 15, t0 + 60), ("급증 200/s", t0 + 70, t0 + 130),
                             ("회복 5/s", t0 + 145, t0 + 200)]:
-            out.append((label, window(run, rows, a, b)))
+            out.append((label, window(run, rows, a, b, krows)))
         print_table("구간", out)
     elif mode == "timeline":
         for t in range(t0, end - 15, 15):
-            out.append((t - t0, window(run, rows, t, t + 30)))
+            out.append((t - t0, window(run, rows, t, t + 30, krows)))
         print_table("t(s)", out)
 
 
