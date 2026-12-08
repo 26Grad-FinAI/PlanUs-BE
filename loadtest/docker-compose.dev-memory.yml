@@ -1,0 +1,14 @@
+# DEV EC2 메모리 조건 재현 (#186). 기본 docker-compose.yml 위에 겹쳐 쓴다.
+#   docker compose -f loadtest/docker-compose.yml -f loadtest/docker-compose.dev-memory.yml up -d
+#
+# 근거 (2026-12-07 DEV 실측, docs/performance/186-experiment-log.md 9절)
+#  - 호스트 메모리 903MB, 평상시 가용 262MB, java RSS 264MB(+ 스왑 122MB)
+#  - 앱이 다른 프로세스를 밀어내지 않고 쓸 수 있는 물리 메모리 ≈ 264 + 262 = 526MB. 넘치면 스왑(DEV는 2GB 스왑 파일)
+#  - DEV 앱 컨테이너에는 메모리 제한이 없어 JVM이 호스트 903MB를 기준으로 힙 상한(25%)을 잡는다 → MaxRAM=903m 로 같게 맞춘다
+# 한계: 로컬 스왑은 PC의 NVMe SSD라 EBS gp3(3000 IOPS, 125MiB/s)보다 빠르다. 스왑 비용을 과소평가한다.
+services:
+  app:
+    mem_limit: 526m
+    memswap_limit: 2574m   # 526MB + 스왑 2GB
+    environment:
+      JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Seoul -XX:MaxRAM=903m"

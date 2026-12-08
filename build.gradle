@@ -24,6 +24,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	runtimeOnly 'io.micrometer:micrometer-registry-prometheus' // 부하 테스트 지표 (#186). 노출은 loadtest 프로필에서만
 	implementation platform('org.springframework.ai:spring-ai-bom:1.0.0')
 	implementation 'org.springframework.ai:spring-ai-starter-model-anthropic'
 	compileOnly 'org.projectlombok:lombok'

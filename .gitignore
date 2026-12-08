@@ -45,3 +45,6 @@ out/
 
 ### Firebase ###
 firebase-service-account.json
+
+### 부하 테스트 결과 (#186) — 요약은 docs/performance 에 기록 ###
+loadtest/results/

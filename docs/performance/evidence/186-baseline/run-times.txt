@@ -1,0 +1,5 @@
+stress-start=1796533299
+stress-end=1796534406
+spike-start=1796533013
+spike-end=1796533246
+stress-run1-start=1796532000 (t0=1796532065, 1차 실행 원본 k6 파일은 2차 실행에 덮어써져 Prometheus에서 재추출)

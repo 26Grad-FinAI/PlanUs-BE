@@ -1,0 +1,32 @@
+# 2차 stress 직후 pg_stat_statements 상위 12개와 budget 실행 계획 (#186)
+# 주의: 'percentile_disc ...' 행(1회, 9.8초)은 데이터 분포 확인용으로 사람이 직접 실행한 분석 쿼리다. 앱 쿼리가 아니다.
+#       이 행을 빼면 budget 조회 비중은 621,247 / (전체 - 9,755) ≈ 85.9%
+
+ calls  | total_ms | mean_ms | pct  | rows_per_call |                                                                                q                                                                                 
+--------+----------+---------+------+---------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  86820 |   621247 |    7.16 | 84.8 |             1 | select b1_0.id,b1_0.ai_summary,b1_0.ai_total_budget,b1_0.is_confirmed,b1_0.total_budget,b1_0.user_id,b1_0.year_month from budget b1_0 where b1_0.user_id=$1 and 
+  89717 |    23820 |    0.27 |  3.3 |            60 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source_expense_id,e1
+  26971 |    21499 |    0.80 |  2.9 |             6 | select extract(year from e1_0.expense_date),extract(month from e1_0.expense_date),coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.
+  59849 |    16480 |    0.28 |  2.2 |            21 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source_expense_id,e1
+ 158608 |    13969 |    0.09 |  1.9 |             1 | select coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.type='EXPENSE' and e1_0.expense_date between $2 and $3
+      1 |     9755 | 9754.52 |  1.3 |             1 | select percentile_disc(array[$1,$2,$3]) within group (order by c) from (select count(*) c from expense where type=$4 and expense_date < date_trunc($5,now()) gro
+ 272382 |     8242 |    0.03 |  1.1 |             1 | select count(*) from "user" ua1_0 where ua1_0.id=$1
+  18042 |     4983 |    0.28 |  0.7 |             1 | insert into expense (amount,category_id,created_at,emotion,expense_date,memo,is_planned,is_recurring,source_expense_id,description,type,user_id) values ($1,$2,$
+ 526722 |     4500 |    0.01 |  0.6 |             0 | BEGIN READ ONLY
+  26971 |     4393 |    0.16 |  0.6 |             7 | select e1_0.category_id,coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.type='EXPENSE' and e1_0.expense_date between $2 and $3 gro
+  59849 |     1924 |    0.03 |  0.3 |             1 | select ua1_0.id,ua1_0.age,ua1_0.created_at,ua1_0.email,ua1_0.employment_status,ua1_0.fcm_token,ua1_0.gender,ua1_0.home_ownership,ua1_0.monthly_fixed_expenses,ua
+  26971 |      991 |    0.04 |  0.1 |            10 | select bc1_0.id,bc1_0.ai_amount,bc1_0.amount,bc1_0.budget_id,bc1_0.category_id,bc1_0.user_modified from budget_category bc1_0 where bc1_0.budget_id=$1
+(12 rows)
+
+                                             QUERY PLAN                                              
+-----------------------------------------------------------------------------------------------------
+ Seq Scan on budget  (cost=0.00..1582.00 rows=1 width=85) (actual time=6.183..27.474 rows=1 loops=1)
+   Filter: ((user_id = 2500) AND (year_month = '2026-12-01'::date))
+   Rows Removed by Filter: 59999
+   Buffers: shared read=682
+ Planning:
+   Buffers: shared hit=58 read=3
+ Planning Time: 1.651 ms
+ Execution Time: 27.528 ms
+(8 rows)
+
