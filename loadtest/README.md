@@ -5,7 +5,8 @@
 
 ## 준비물
 
-- Docker, [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) v1 이상
+- Docker. k6는 따로 설치하지 않는다(`grafana/k6` 컨테이너로 실행, T23). `smoke`처럼 손으로 돌릴 때만 호스트에 있으면 편하다
+- Windows: `%UserProfile%\.wslconfig`에 `memory=16GB`, `swap=4GB`. 임시 포트 설정은 바꿀 필요 없다
 - 디스크 약 3GB (합성 데이터 약 420만 행)
 
 ## 실행
@@ -24,6 +25,8 @@ bash loadtest/seed/make-template.sh        # VACUUM (ANALYZE) → CHECKPOINT →
 bash loadtest/run.sh stress base-stress-1                       # 한계점 찾기 약 15분 (+준비 약 4분)
 bash loadtest/run.sh spike  base-spike-1                        # 월말 알림 직후 급증 약 3.5분
 bash loadtest/run.sh spike  devmem-spike-1 loadtest/docker-compose.dev-memory.yml   # DEV 메모리 조건
+bash loadtest/batch-baseline.sh                                 # 기준선 10회 (약 2시간 50분)
+bash loadtest/batch-fixed.sh 80                                 # 단계형 판정 R 뒤: R·R+10 고정 도착률 (약 1시간 20분)
 #    결과: loadtest/results/<실행 이름>/ (k6 요약, 컨테이너 CPU·메모리·스왑, 쿼리 통계, 앱 상태)
 
 # 4) 분석 — 사용자·서버·컨테이너 지표를 구간별로
@@ -64,7 +67,7 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 | 파일 | 내용 |
 |---|---|
 | `docker-compose.yml` | 앱(운영 Dockerfile 그대로)·DB(pg_stat_statements)·Prometheus·Grafana |
-| `../src/main/resources/application-loadtest.yaml` | 지표 노출, 배치 cron 끄기. 그 밖의 설정은 운영과 같다 |
+| `../src/main/resources/application-loadtest.yaml` | 지표 노출, 배치 cron 끄기. 관리 포트 분리, 응답마다 연결 종료. 그 밖의 설정은 운영과 같다 |
 | `seed/seed.sql` | 합성 사용자·지출·수입·예산. 난수 시드와 기준일(`asof`) 고정 |
 | `seed/make-template.sh` | 정리(VACUUM·CHECKPOINT) 후 템플릿 DB 생성 |
 | `run.sh` | 표준 실행 절차 |
@@ -74,12 +77,15 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 | `analysis/stages.py` | 구간별 지표와 0-4 판정(단계 SLO, 첫 병목, 회복 시간, 여러 실행 집계) |
 | `batch-baseline.sh` | v2 기준선 배치(종류를 섞은 순서, 실행 사이 3분 휴식) |
 | `analysis/sample.sh` | 앱·DB 컨테이너 CPU·메모리·스왑 기록 |
-| `analysis/sample-k6.ps1` | k6 프로세스 CPU·메모리 기록 (부하 발생기 병목 확인) |
+| `analysis/sample-k6.ps1` | k6 컨테이너 CPU·메모리, PC·WSL2 VM 상태 기록 (부하 발생기 병목 확인) |
+| `batch-fixed.sh` | 고정 도착률 배치. 2/3 통과면 `ROUNDS="4 5"`로 더 잰다 |
+| `analysis/env-check.sh` | 측정 전 환경 검사(WSL2 메모리, 재시작 대기, 지표 수집 등) |
 | `analysis/power.ps1` | 전원 상태 확인(시작 전), 절전·전원 분리 검사(끝난 뒤) |
 | `analysis/stages_v1.py`, `analysis/timeline.py` | v1 결과 재추출용 |
 
 ## 주의
 
 - 절대 수치는 실서버와 다르다(같은 PC의 DB, nginx·TLS 없음, CPU 크레딧 없음). **같은 환경에서 개선 전후를 비교**하는 용도다.
-- k6도 같은 PC에서 돈다. 앱·DB를 2코어씩 제한하고 나머지 코어를 k6가 쓴다.
+- k6도 같은 PC(같은 WSL2 VM)에서 돈다. 앱·DB를 2코어씩 제한하고 나머지 코어를 k6가 쓴다.
+- 부하 테스트 프로필은 **응답마다 연결을 닫는다**(DEV의 nginx→앱과 같게, T21).
 - `/actuator/prometheus`는 `loadtest` 프로필에서만 열린다.
