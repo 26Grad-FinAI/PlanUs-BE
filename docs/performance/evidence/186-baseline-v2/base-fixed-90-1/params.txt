@@ -1,0 +1,1 @@
+profile=load rate=90 duration=5m stress_max=120 template=planus_template extra=
