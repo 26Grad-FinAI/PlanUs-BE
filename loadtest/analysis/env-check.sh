@@ -25,6 +25,10 @@ ok=1
   if [ "$head" -lt 2048 ]; then echo "FAIL 메모리 여유 부족: 다른 앱을 닫는다"; ok=0; fi
 
   echo "== Windows Update"
+  # 일시 중지를 눌렀어도 이미 받아 둔 업데이트는 재시작할 수 있다(T24). 재시작 대기 중이면 측정하지 않고, OS 빌드를 남긴다
+  osinfo=$(powershell -NoProfile -Command "\$v=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; \$p=(Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'); 'os_build={0}.{1} reboot_pending={2}' -f \$v.CurrentBuild, \$v.UBR, \$p" | tr -d '')
+  echo "$osinfo kernel=$($C exec -T db uname -r | tr -d '')"
+  echo "$osinfo" | grep -q 'reboot_pending=False' || { echo "FAIL Windows 가 재시작 대기 중 (재시작한 뒤 측정)"; ok=0; }
   # Windows 11 26200 은 일시 중지 만료 시각(PauseUpdatesExpiryTime)을 남기지 않는다(T20).
   # 그래서 원본 값을 기록하고, 만료 시각이 없으면 사람이 화면에서 확인한 기록(12시간 이내)을 요구한다.
   reg=$(powershell -NoProfile -Command "\$p=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' -ErrorAction SilentlyContinue).PauseUpdatesExpiryTime; \$u=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UpdatePolicy\Settings' -ErrorAction SilentlyContinue; 'expiry={0} PausedQualityStatus={1} PausedQualityDate_utc={2}' -f \$p, \$u.PausedQualityStatus, \$u.PausedQualityDate" | tr -d '\r')
