@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 R="$1"; P="${2:-base-fixed}"
 docker compose -f loadtest/docker-compose.yml stop grafana >/dev/null
 trap 'docker compose -f loadtest/docker-compose.yml start grafana >/dev/null' EXIT
-for i in 1 2 3; do
+for i in ${ROUNDS:-1 2 3}; do   # 2/3 통과면 ROUNDS="4 5" 로 더 잰다(0-4)
   for rate in "$R" "$((R + 10))"; do
     RATE="$rate" DURATION=5m bash loadtest/run.sh load "$P-$rate-$i" || { echo "중단: $P-$rate-$i"; exit 1; }
     echo "쉬는 중 3분"; sleep 180
