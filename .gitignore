@@ -45,3 +45,6 @@ out/
 
 ### Firebase ###
 firebase-service-account.json
+
+# JVM 크래시 덤프
+hs_err_pid*.log
