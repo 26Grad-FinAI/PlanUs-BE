@@ -29,6 +29,8 @@ services:
       - pgdata:/var/lib/postgresql/data
 
   app:
+    # 개선 전후를 번갈아 잴 때(#189) 이미지를 이름으로 고른다. 기본은 기존 이름이라 #186 절차는 그대로다.
+    image: ${APP_IMAGE:-planus-loadtest-app}
     build:
       context: ..
       dockerfile: Dockerfile
