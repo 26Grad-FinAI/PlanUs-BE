@@ -25,6 +25,9 @@ def find(results, variant, kind):
     for d in sorted(os.listdir(results)):
         m = pat.match(d)
         if m and os.path.exists(os.path.join(results, d, "end.txt")):
+            if validity(os.path.join(results, d)) == "INVALID":
+                print(f"<!-- {d}: INVALID 이라 제외 -->", file=sys.stderr)
+                continue
             found[int(m.group(1))] = os.path.join(results, d)
     return found
 
