@@ -42,6 +42,8 @@ services:
       JWT_SECRET: loadtest-only-secret-key-at-least-32-bytes-long!!
       GOOGLE_CLIENT_ID: loadtest
       KAKAO_APP_ID: "0"
+      # Hikari 풀 크기(#193). 기본 10 = 설정하지 않았을 때의 Spring 기본값이라 기존 측정과 같다
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${HIKARI_MAX:-10}
       # 운영 Dockerfile과 같은 JVM 옵션(지정 없음 = 컨테이너 메모리의 25% 힙)을 그대로 쓴다
     ports:
       - "127.0.0.1:18080:8080"
