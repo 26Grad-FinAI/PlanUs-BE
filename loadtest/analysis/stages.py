@@ -111,7 +111,7 @@ class Run:
             if sd.get("t0Ms"):
                 return int(round(sd["t0Ms"] / 1000))
         for t in range(self.start, self.end, 5):
-            if q(f'sum(increase(k6_http_reqs_total{{run="{self.name}",name!="setup_check"}}[30s]))', t) > 0:
+            if q(f'sum(increase(k6_http_reqs_total{{run="{self.name}",name!~"setup_check|fault_.*"}}[30s]))', t) > 0:
                 return t - 30
         sys.exit(f"{self.name}: 구간 안에서 시나리오 시작을 찾지 못했다")
 
@@ -136,7 +136,7 @@ class Run:
 
     def window(self, a, b):
         w = f"{b - a}s"
-        k6 = f'run="{self.name}",name!="setup_check"'
+        k6 = f'run="{self.name}",name!~"setup_check|fault_.*"'
         reqs = q(f"sum(increase(k6_http_reqs_total{{{k6}}}[{w}]))", b)
         failed = z(q(f'sum(increase(k6_http_reqs_total{{{k6},expected_response="false"}}[{w}]))', b))
         started = z(q(f'sum(increase(k6_planus_sessions_total{{run="{self.name}"}}[{w}]))', b))
@@ -220,7 +220,7 @@ def stress_windows(r):
 
 def latency_fail_series(r, a, b):
     """30초 창, 5초 간격: 성공 요청 p95·p99, 요청 실패 비율. (회복·첫 병목 판정용. 세션 포기는 시작 기준이라 시계열에 쓰지 않는다)"""
-    k6 = f'run="{r.name}",name!="setup_check"'
+    k6 = f'run="{r.name}",name!~"setup_check|fault_.*"'
     p95 = qr(f'1000 * histogram_quantile(0.95, sum(increase(k6_http_req_duration_seconds{{{k6},expected_response="true"}}[30s])))', a, b)
     p99 = qr(f'1000 * histogram_quantile(0.99, sum(increase(k6_http_req_duration_seconds{{{k6},expected_response="true"}}[30s])))', a, b)
     rf = qr(f'(sum(increase(k6_http_reqs_total{{{k6},expected_response="false"}}[30s])) or vector(0)) / sum(increase(k6_http_reqs_total{{{k6}}}[30s]))', a, b)

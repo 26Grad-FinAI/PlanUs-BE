@@ -28,6 +28,15 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  # 외부 의존성 장애 주입용 가짜 서버(#188). 관리 API 는 호스트 127.0.0.1:18099 로 연다
+  stub:
+    image: python:3.12-alpine
+    command: ["python", "-u", "/app/stub.py"]
+    volumes:
+      - ./fault/stub.py:/app/stub.py:ro
+    ports:
+      - "127.0.0.1:18099:8099"
+
   app:
     # 개선 전후를 번갈아 잴 때(#189) 이미지를 이름으로 고른다. 기본은 기존 이름이라 #186 절차는 그대로다.
     image: ${APP_IMAGE:-planus-loadtest-app}
@@ -37,6 +46,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      stub:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: loadtest
       JWT_SECRET: loadtest-only-secret-key-at-least-32-bytes-long!!
@@ -46,6 +57,10 @@ services:
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${HIKARI_MAX:-10}
       # JFR 진단(#193). 비워 두면 이미지의 JAVA_TOOL_OPTIONS(Dockerfile)와 같다
       JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Seoul ${APP_JFR:-}"
+      # 외부 의존성(Kakao 로그인, AI 예산 서버)을 장애 주입용 가짜 서버로 돌린다(#188). 부하 테스트에서는 실제 외부로 나가지 않는다
+      PLANUS_OAUTH2_KAKAO_USERINFO_URI: http://stub:8099/v2/user/me
+      PLANUS_OAUTH2_KAKAO_TOKEN_INFO_URI: http://stub:8099/v1/user/access_token_info
+      RUNPOD_ENDPOINT: http://stub:8099
       # 운영 Dockerfile과 같은 JVM 옵션(지정 없음 = 컨테이너 메모리의 25% 힙)을 그대로 쓴다
     ports:
       - "127.0.0.1:18080:8080"
