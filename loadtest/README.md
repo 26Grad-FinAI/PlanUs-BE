@@ -78,6 +78,8 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 | `batch-baseline.sh` | v2 기준선 배치(종류를 섞은 순서, 실행 사이 3분 휴식) |
 | `analysis/sample.sh` | 앱·DB 컨테이너 CPU·메모리·스왑 기록 |
 | `analysis/sample-k6.ps1` | k6 컨테이너 CPU·메모리, PC·WSL2 VM 상태 기록 (부하 발생기 병목 확인) |
+| `batch-ab.sh` | 개선 전후를 번갈아 재는 배치(#189). 이미지는 `APP_IMAGE`, 템플릿은 `TEMPLATE`로 고른다 |
+| `analysis/ab.py` | `ab-base-*`·`ab-idx-*` 쌍을 나란히 비교(단계별 SLO, 회복 시간, 첫 병목, budget 쿼리 비중, PC CPU 성능) |
 | `batch-fixed.sh` | 고정 도착률 배치. 2/3 통과면 `ROUNDS="4 5"`로 더 잰다 |
 | `analysis/env-check.sh` | 측정 전 환경 검사(WSL2 메모리, 재시작 대기, 지표 수집 등) |
 | `analysis/power.ps1` | 전원 상태 확인(시작 전), 절전·전원 분리 검사(끝난 뒤) |

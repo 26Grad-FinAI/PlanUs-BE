@@ -29,6 +29,8 @@ services:
       - pgdata:/var/lib/postgresql/data
 
   app:
+    # 개선 전후를 번갈아 잴 때(#189) 이미지를 이름으로 고른다. 기본은 기존 이름이라 #186 절차는 그대로다.
+    image: ${APP_IMAGE:-planus-loadtest-app}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -40,6 +42,10 @@ services:
       JWT_SECRET: loadtest-only-secret-key-at-least-32-bytes-long!!
       GOOGLE_CLIENT_ID: loadtest
       KAKAO_APP_ID: "0"
+      # Hikari 풀 크기(#193). 기본 10 = 설정하지 않았을 때의 Spring 기본값이라 기존 측정과 같다
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${HIKARI_MAX:-10}
+      # JFR 진단(#193). 비워 두면 이미지의 JAVA_TOOL_OPTIONS(Dockerfile)와 같다
+      JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Seoul ${APP_JFR:-}"
       # 운영 Dockerfile과 같은 JVM 옵션(지정 없음 = 컨테이너 메모리의 25% 힙)을 그대로 쓴다
     ports:
       - "127.0.0.1:18080:8080"
