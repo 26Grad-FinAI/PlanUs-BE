@@ -1,0 +1,22 @@
+
+=== spike 요약 ===
+세션 6352, 요청 29164 (126.3/s), 실패율 2.77%
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary           6352  9021.7 30412.0 59998.5 60026.0
+home_calendar          6352  9099.5 30392.7 59998.4 60034.9
+home_recent            6352  9071.5 30516.0 59998.4 60020.8
+home_daily             3155 11321.5 28860.6 30023.7 31305.4
+expense_create         1882 10493.7 28597.3 30026.2 30848.2
+report_monthly         1600  9753.2 28770.5 30161.6 31086.5
+stats_monthly          1296  7915.6 27746.8 29816.4 32393.7
+feedback_latest        1875  7270.6 28466.8 29981.9 32464.0
+FAIL http_req_failed rate<0.01
+FAIL http_req_duration{expected_response:true} p(99)<1000
+FAIL http_req_duration{expected_response:true} p(95)<500
+
+--- k6 경고 집계 (원문 810줄, 숫자는 N으로 묶음) ---
+    270 level=warning msg="Request Failed" error="Get \"http://localhost:N/api/home/recent?yearMonth=N-N&size=N\": request timeout"
+    269 level=warning msg="Request Failed" error="Get \"http://localhost:N/api/home/summary?yearMonth=N-N\": request timeout"
+    269 level=warning msg="Request Failed" error="Get \"http://localhost:N/api/home/calendar?yearMonth=N-N\": request timeout"
+      1 level=warning msg="Insufficient VUs, reached N active VUs and cannot initialize more" executor=ramping-arrival-rate scenario=spike
+      1 level=error msg="thresholds on metrics 'http_req_duration{expected_response:true}, http_req_failed' have been crossed"

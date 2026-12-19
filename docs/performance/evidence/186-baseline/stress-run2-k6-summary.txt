@@ -1,0 +1,16 @@
+
+=== stress 요약 ===
+세션 59849, 요청 272682 (246.9/s), 실패율 0.00%
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          59849    21.3  5016.1 11922.1 15156.4
+home_calendar         59849    12.8  4995.1 11922.2 14571.2
+home_recent           59849    12.6  5012.6 11904.8 14667.8
+home_daily            29868    13.2  5178.2 11572.8 14408.4
+expense_create        18042    13.0  5121.8 11696.6 15183.1
+report_monthly        15032    23.9  5133.6 11456.7 14471.7
+stats_monthly         11939    24.9  5090.1 11317.0 14033.0
+feedback_latest       17954    12.8  5038.7 11609.0 14436.8
+FAIL http_req_duration{expected_response:true} p(95)<500
+FAIL http_req_duration{expected_response:true} p(99)<1000
+PASS http_req_failed rate<0.01
+time="2026-12-06T14:20:04+09:00" level=error msg="thresholds on metrics 'http_req_duration{expected_response:true}' have been crossed"

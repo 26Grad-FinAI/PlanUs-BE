@@ -1,0 +1,7 @@
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=29
+win_avail_min_mib=10706 paging_run_samples=0
+vm_avail_min_mib=10273
+VALID
