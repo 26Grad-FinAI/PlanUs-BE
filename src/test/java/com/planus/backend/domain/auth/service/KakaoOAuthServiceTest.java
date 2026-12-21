@@ -122,7 +122,11 @@ class KakaoOAuthServiceTest {
                     .when(kakaoOAuthService)
                     .fetchUserInfo("kakao-access-token");
             UserAccount user = spy(UserAccount.builder()
-                    .id(3L).email("user@kakao.com").provider(AuthProvider.KAKAO).providerId("123456789").build());
+                    .id(3L)
+                    .email("user@kakao.com")
+                    .provider(AuthProvider.KAKAO)
+                    .providerId("123456789")
+                    .build());
             when(userAccountRepository.findByProviderAndProviderId(AuthProvider.KAKAO, "123456789"))
                     .thenReturn(Optional.of(user));
             when(jwtProvider.generateAccessToken(3L)).thenReturn("a");
