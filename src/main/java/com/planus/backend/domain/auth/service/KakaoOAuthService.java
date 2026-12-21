@@ -16,7 +16,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
@@ -31,6 +32,7 @@ public class KakaoOAuthService {
     private final UserAccountPersister userAccountPersister;
     private final JwtProvider jwtProvider;
     private final RestClient restClient;
+    private final TransactionTemplate transactionTemplate;
     private final String userinfoUri;
     private final String tokenInfoUri;
     private final Long appId;
@@ -40,6 +42,7 @@ public class KakaoOAuthService {
             UserAccountPersister userAccountPersister,
             JwtProvider jwtProvider,
             RestClient restClient,
+            PlatformTransactionManager transactionManager,
             @Value("${planus.oauth2.kakao.userinfo-uri}") String userinfoUri,
             @Value("${planus.oauth2.kakao.token-info-uri}") String tokenInfoUri,
             @Value("${planus.oauth2.kakao.app-id}") Long appId) {
@@ -47,6 +50,7 @@ public class KakaoOAuthService {
         this.userAccountPersister = userAccountPersister;
         this.jwtProvider = jwtProvider;
         this.restClient = restClient;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.userinfoUri = userinfoUri;
         this.tokenInfoUri = tokenInfoUri;
         this.appId = appId;
@@ -61,17 +65,20 @@ public class KakaoOAuthService {
      * @param request 클라이언트 SDK가 발급한 access_token (idToken 필드에 담김)
      * @return 사용자 정보 및 JWT 토큰
      */
-    @Transactional
     public LoginResponse login(SocialLoginRequest request) {
+        // 외부(Kakao) 호출은 트랜잭션 밖에서 한다. 트랜잭션 안에서 부르면 Kakao 가 느릴 때
+        // 응답을 기다리는 동안 DB 커넥션을 붙잡아 다른 API 까지 막는다 (#188).
         verifyTokenAppId(request.idToken());
         KakaoUserInfo userInfo = fetchUserInfo(request.idToken());
-        UserAccount user = findOrCreateUser(userInfo);
+        return transactionTemplate.execute(status -> {
+            UserAccount user = findOrCreateUser(userInfo);
 
-        String jwtAccessToken = jwtProvider.generateAccessToken(user.getId());
-        String jwtRefreshToken = jwtProvider.generateRefreshToken(user.getId());
-        user.updateRefreshToken(jwtProvider.hashToken(jwtRefreshToken));
+            String jwtAccessToken = jwtProvider.generateAccessToken(user.getId());
+            String jwtRefreshToken = jwtProvider.generateRefreshToken(user.getId());
+            user.updateRefreshToken(jwtProvider.hashToken(jwtRefreshToken));
 
-        return AuthConverter.toLoginResponse(user, jwtAccessToken, jwtRefreshToken);
+            return AuthConverter.toLoginResponse(user, jwtAccessToken, jwtRefreshToken);
+        });
     }
 
     /**

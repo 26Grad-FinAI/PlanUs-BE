@@ -39,17 +39,20 @@ class KakaoOAuthServiceTest {
     private UserAccountPersister userAccountPersister;
     private JwtProvider jwtProvider;
     private KakaoOAuthService kakaoOAuthService;
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void setUp() {
         userAccountRepository = mock(UserAccountRepository.class);
         userAccountPersister = mock(UserAccountPersister.class);
         jwtProvider = mock(JwtProvider.class);
+        transactionManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
         kakaoOAuthService = spy(new KakaoOAuthService(
                 userAccountRepository,
                 userAccountPersister,
                 jwtProvider,
                 mock(RestClient.class),
+                transactionManager,
                 "https://kapi.kakao.com/v2/user/me",
                 "https://kapi.kakao.com/v1/user/access_token_info",
                 12345L));
@@ -101,6 +104,34 @@ class KakaoOAuthServiceTest {
             assertThat(response.accessToken()).isEqualTo("access-token");
             assertThat(response.refreshToken()).isEqualTo("refresh-token");
             verify(spyUser).updateRefreshToken("hashed-token");
+        }
+
+        @Test
+        @DisplayName("Kakao 외부 호출 중에는 트랜잭션이 열려 있지 않다 (#188: 외부 지연이 DB 커넥션을 붙잡지 않도록)")
+        void login_externalCallsRunOutsideTransaction() {
+            org.mockito.Mockito.doAnswer(inv -> {
+                        verify(transactionManager, never()).getTransaction(any());
+                        return null;
+                    })
+                    .when(kakaoOAuthService)
+                    .verifyTokenAppId(anyString());
+            org.mockito.Mockito.doAnswer(inv -> {
+                        verify(transactionManager, never()).getTransaction(any());
+                        return userInfo();
+                    })
+                    .when(kakaoOAuthService)
+                    .fetchUserInfo("kakao-access-token");
+            UserAccount user = spy(UserAccount.builder()
+                    .id(3L).email("user@kakao.com").provider(AuthProvider.KAKAO).providerId("123456789").build());
+            when(userAccountRepository.findByProviderAndProviderId(AuthProvider.KAKAO, "123456789"))
+                    .thenReturn(Optional.of(user));
+            when(jwtProvider.generateAccessToken(3L)).thenReturn("a");
+            when(jwtProvider.generateRefreshToken(3L)).thenReturn("r");
+            when(jwtProvider.hashToken("r")).thenReturn("h");
+
+            kakaoOAuthService.login(validRequest());
+
+            verify(transactionManager).getTransaction(any());
         }
 
         @Test
