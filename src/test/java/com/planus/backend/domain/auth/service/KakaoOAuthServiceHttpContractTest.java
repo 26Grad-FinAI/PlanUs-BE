@@ -42,6 +42,7 @@ class KakaoOAuthServiceHttpContractTest {
                 mock(UserAccountPersister.class),
                 mock(JwtProvider.class),
                 restClient,
+                mock(org.springframework.transaction.PlatformTransactionManager.class),
                 USERINFO_URI,
                 "https://kapi.kakao.com/v1/user/access_token_info",
                 12345L);

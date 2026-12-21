@@ -61,8 +61,9 @@ echo "[$RUN] 5) 측정 $PROFILE"
 bash loadtest/analysis/sample.sh "$OUT/containers.csv" & SAMPLER=$!
 powershell -NoProfile -File loadtest/analysis/sample-k6.ps1 -Out "$OUT/k6-process.csv" &
 date +%s > "$OUT/start.txt"
-echo "profile=$PROFILE rate=$RATE duration=$DURATION stress_max=$STRESS_MAX template=$TEMPLATE hikari_max=${HIKARI_MAX:-10} extra=$EXTRA" > "$OUT/params.txt"
+echo "profile=$PROFILE rate=$RATE duration=$DURATION stress_max=$STRESS_MAX template=$TEMPLATE hikari_max=${HIKARI_MAX:-10} fault=${FAULT_TARGET:-none}/${FAULT_MODE:-ok}/${FAULT_DELAY:-30}/${FAULT_RATE:-5} extra=$EXTRA" > "$OUT/params.txt"
 k6c run -q -e ASOF="$ASOF" -e PROFILE="$PROFILE" -e RATE="$RATE" -e DURATION="$DURATION" -e STRESS_MAX="$STRESS_MAX" -e OUT="/results/$RUN/k6-summary.json" \
+  -e FAULT_TARGET="${FAULT_TARGET:-}" -e FAULT_MODE="${FAULT_MODE:-ok}" -e FAULT_DELAY="${FAULT_DELAY:-30}" -e FAULT_RATE="${FAULT_RATE:-5}" \
   -o experimental-prometheus-rw --tag run="$RUN" /scripts/planus.js > "$OUT/k6.txt" 2>&1 || true
 date +%s > "$OUT/end.txt"
 kill "$SAMPLER" 2>/dev/null || true
