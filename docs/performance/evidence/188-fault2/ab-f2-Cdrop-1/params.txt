@@ -1,0 +1,1 @@
+profile=load rate=60 duration=5m stress_max=120 template=planus_template_idx hikari_max=10 fault=kakao/drop/30/5 extra=
