@@ -32,6 +32,8 @@ services:
   stub:
     image: python:3.12-alpine
     command: ["python", "-u", "/app/stub.py"]
+    environment:
+      STUB_USERS: ${STUB_USERS:-200}   # 로그인 토큰을 접는 사용자 수(#188 신규 가입 동시성 확인에서만 바꾼다)
     volumes:
       - ./fault/stub.py:/app/stub.py:ro
     ports:
