@@ -57,6 +57,20 @@ jobs:
           comment_title: "DEV 테스트 결과"
           comment_mode: always
 
+      # 검사기 골든셋 결과표를 Job Summary에 붙이고, known-miss가 해소되면 경고한다 (#198)
+      - name: 검사기 골든셋 리포트
+        if: ${{ !cancelled() }}
+        run: |
+          report=build/reports/eval/golden.md
+          if [ ! -f "$report" ]; then
+            echo "::warning title=골든셋 리포트 없음::$report 이 만들어지지 않았습니다"
+            exit 0
+          fi
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "이제 기대대로 판정됨" "$report"; then
+            echo "::warning title=골든셋 known-miss 해소::기대대로 판정되기 시작한 known-miss 사례가 있습니다. Job Summary를 보고 골든셋 파일의 status를 지우세요."
+          fi
+
       - name: 코드 스타일 검사
         if: ${{ !cancelled() }}
         run: ./gradlew spotlessCheck --no-daemon
