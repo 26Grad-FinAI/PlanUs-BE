@@ -328,8 +328,8 @@ public class FeedbackRenderer {
         return "\n\n[직전 답변이 거절된 이유: " + reason + "]\n" + fix + " 나머지 규칙은 그대로 지켜서 다시 작성해줘.";
     }
 
-    /** 검사를 차례로 돌려 처음 실패한 검사 이름을 반환한다. 모두 통과하면 null. */
-    private String firstFailure(String candidate, FeedbackContext c) {
+    /** 검사를 차례로 돌려 처음 실패한 검사 이름을 반환한다. 모두 통과하면 null. 골든셋 회귀 테스트가 직접 부른다 (#198). */
+    String firstFailure(String candidate, FeedbackContext c) {
         return firstFailure(candidate, c, true);
     }
 
@@ -363,16 +363,7 @@ public class FeedbackRenderer {
             if (candidate == null || candidate.isBlank()) {
                 break;
             }
-            // 월말도 사용자에게 그대로 나가므로 형식을 본다 (#175)
-            String reason = !verifyMonthEndNumbers(candidate, c)
-                    ? "숫자"
-                    : !verifyFormat(candidate)
-                            ? "출력 형식"
-                            : !verifyMonthEndWording(candidate, c)
-                                    ? "결산 표현"
-                                    : !verifyMonthEndCoverage(candidate, c)
-                                            ? "결산 대상"
-                                            : !verifyMonthEndActionAmount(candidate, c) ? "결산 행동 금액" : null;
+            String reason = monthEndFailure(candidate, c);
             if (reason == null) {
                 return candidate;
             }
@@ -385,6 +376,17 @@ public class FeedbackRenderer {
             }
         }
         return monthEndTemplate(c);
+    }
+
+    /** 월말 결산 검사를 차례로 돌려 처음 실패한 검사 이름을 반환한다. 모두 통과하면 null. 골든셋 회귀 테스트가 직접 부른다 (#198). */
+    String monthEndFailure(String candidate, MonthEndContext c) {
+        if (!verifyMonthEndNumbers(candidate, c)) return "숫자";
+        // 월말도 사용자에게 그대로 나가므로 형식을 본다 (#175)
+        if (!verifyFormat(candidate)) return "출력 형식";
+        if (!verifyMonthEndWording(candidate, c)) return "결산 표현";
+        if (!verifyMonthEndCoverage(candidate, c)) return "결산 대상";
+        if (!verifyMonthEndActionAmount(candidate, c)) return "결산 행동 금액";
+        return null;
     }
 
     /** LOW_DATA: LLM 호출 없이 결정적 기록 리마인드. */
