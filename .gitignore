@@ -51,3 +51,7 @@ loadtest/results/
 
 # JVM 크래시 덤프
 hs_err_pid*.log
+
+# 파이썬 컴파일 파일 — 로컬 경로(사용자 이름)가 들어간다 (#200)
+__pycache__/
+*.pyc
