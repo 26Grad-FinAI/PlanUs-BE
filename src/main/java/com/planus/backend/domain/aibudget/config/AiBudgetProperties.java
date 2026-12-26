@@ -11,6 +11,11 @@ public class AiBudgetProperties {
     private String planusToken;
     private int connectTimeout = 10;
     private int readTimeout = 600;
+    /**
+     * health check 전용 읽기 타임아웃(초). health 는 요청 스레드에서 동기로 부르므로 예산 산출(비동기, 600초)과
+     * 따로 짧게 둔다. AI 서버가 멈추면 Tomcat 스레드를 이 시간만큼만 붙잡는다 (#188).
+     */
+    private int healthReadTimeout = 10;
 
     public String getBaseUrl() {
         return baseUrl;
@@ -50,5 +55,13 @@ public class AiBudgetProperties {
 
     public void setReadTimeout(int readTimeout) {
         this.readTimeout = readTimeout;
+    }
+
+    public int getHealthReadTimeout() {
+        return healthReadTimeout;
+    }
+
+    public void setHealthReadTimeout(int healthReadTimeout) {
+        this.healthReadTimeout = healthReadTimeout;
     }
 }
