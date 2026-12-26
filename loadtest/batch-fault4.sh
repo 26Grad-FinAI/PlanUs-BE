@@ -31,6 +31,7 @@ run() {
 for i in ${ROUNDS:-1 2 3}; do
   while read -r -u 3 name img users mode rate delay maxr; do
     [ "$i" -le "$maxr" ] || continue
+    [ -z "${ONLY:-}" ] || [ "$name" = "$ONLY" ] || continue   # 무효 실행 재측정용(ONLY=X1 ROUNDS=1)
     run "$name" "$img" "$users" "$mode" "$rate" "$delay" "$i" </dev/null || exit 1
   done 3<<<"$CONDS"
 done
