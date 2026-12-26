@@ -105,6 +105,18 @@ tasks.register('judge', JavaExec) {
 			.collect { "${it}=${project.property(it)}".toString() }
 }
 
+// 실제 생성 평가 (#201) — 합성 시나리오로 운영 렌더러와 LLM을 돌리고(run) 기준선과 비교(compare). docs/ai-feedback/eval-generation.md
+// 예: ANTHROPIC_API_KEY=... ./gradlew llmEval -Pcmd=run -Pout=build/reports/eval/generation.json
+tasks.register('llmEval', JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.planus.backend.domain.aifeedback.llm.LlmEval'
+	workingDir = projectDir
+	javaLauncher = javaToolchains.launcherFor(java.toolchain)
+	args = ['cmd', 'out', 'repeat', 'cap', 'base', 'current', 'aa']
+			.findAll { project.hasProperty(it) }
+			.collect { "${it}=${project.property(it)}".toString() }
+}
+
 spotless {
 	java {
 		palantirJavaFormat('2.57.0')

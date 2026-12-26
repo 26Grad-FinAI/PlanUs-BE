@@ -1,0 +1,10 @@
+{
+  "calibrated": false,
+  "firstPassPp": 5.0,
+  "fallbackPp": 5.0,
+  "correctionPp": 5.0,
+  "maxErrorRate": 0.1,
+  "inputUsdPerMTok": 3.0,
+  "outputUsdPerMTok": 15.0,
+  "note": "calibrated가 false면 표만 보여주고 경고하지 않는다. A/A 측정 뒤 max(5.0, |A/A 차이|)로 고치고 true로 바꾼다 (#201). 단가는 추정 비용 표시용이다."
+}
