@@ -79,6 +79,36 @@ class KakaoOAuthServiceTest {
     class LoginSuccess {
 
         @Test
+        @DisplayName("신규 가입 저장은 로그인 트랜잭션 밖에서 실행된다 (#188: 바깥 트랜잭션이 커넥션을 쥔 채 REQUIRES_NEW 를 기다리는 풀 교착 방지)")
+        void login_signupSaveRunsOutsideTransaction() {
+            stubKakaoApiCalls();
+            UserAccount user = spy(UserAccount.builder()
+                    .id(1L)
+                    .email("user@kakao.com")
+                    .provider(AuthProvider.KAKAO)
+                    .providerId("123456789")
+                    .build());
+            when(userAccountRepository.findByProviderAndProviderId(AuthProvider.KAKAO, "123456789"))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(user));
+            when(userAccountRepository.findByEmail("user@kakao.com")).thenReturn(Optional.empty());
+            org.mockito.Mockito.doAnswer(inv -> {
+                        verify(transactionManager, never()).getTransaction(any());
+                        return null;
+                    })
+                    .when(userAccountPersister)
+                    .saveAndFlush(any());
+            when(jwtProvider.generateAccessToken(1L)).thenReturn("a");
+            when(jwtProvider.generateRefreshToken(1L)).thenReturn("r");
+            when(jwtProvider.hashToken("r")).thenReturn("h");
+
+            kakaoOAuthService.login(validRequest());
+
+            verify(userAccountPersister).saveAndFlush(any());
+            verify(transactionManager).getTransaction(any());
+        }
+
+        @Test
         @DisplayName("신규 Kakao 사용자는 DB에 저장되고 JWT가 발급된다")
         void login_newUser_savesAndReturnsTokens() {
             stubKakaoApiCalls();
