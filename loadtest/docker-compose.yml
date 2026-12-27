@@ -63,6 +63,8 @@ services:
       PLANUS_OAUTH2_KAKAO_USERINFO_URI: http://stub:8099/v2/user/me
       PLANUS_OAUTH2_KAKAO_TOKEN_INFO_URI: http://stub:8099/v1/user/access_token_info
       RUNPOD_ENDPOINT: http://stub:8099
+      SPRING_MAIL_HOST: stub      # 비밀번호 재설정 메일도 가짜 SMTP(1025)로 (#188)
+      SPRING_MAIL_PORT: "1025"
       # 운영 Dockerfile과 같은 JVM 옵션(지정 없음 = 컨테이너 메모리의 25% 힙)을 그대로 쓴다
     ports:
       - "127.0.0.1:18080:8080"
