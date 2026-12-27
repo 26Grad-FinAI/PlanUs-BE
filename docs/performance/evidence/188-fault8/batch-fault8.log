@@ -1,0 +1,797 @@
+ Container planus-loadtest-grafana-1  Stopping
+ Container planus-loadtest-grafana-1  Stopped
+[ab-f8-Pnew20-1] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pnew20-1] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pnew20-1] 3) 예열
+[ab-f8-Pnew20-1] 4) 통계 초기화
+[ab-f8-Pnew20-1] 5) 측정 load
+[ab-f8-Pnew20-1] 6) 기록
+[ab-f8-Pnew20-1] 7) 유효성
+
+=== load 요약 ===
+세션 18000 (중도 포기 14356), 요청 64604 (195.8/s), 실패율 73.18% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18000     0.0 10000.1 10000.6 10001.8
+home_calendar         18000     0.0 10000.0 10000.6 10002.0
+home_recent           18000     0.0 10000.0 10000.6 10001.7
+home_daily             1923     3.9   921.9 10000.7 10001.1
+expense_create         1098     6.7   982.0 10000.6 10001.4
+report_monthly          945     8.7   747.1 10000.6 10002.6
+stats_monthly           734     9.1   761.3 10000.6 10001.6
+feedback_latest        1131     3.4   687.0 10000.6 10001.2
+fault_profile_update   4771     0.0 39998.3 39998.9 40016.7
+PASS dropped_iterations count==0
+FAIL http_req_failed rate<0.01
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=31
+win_avail_min_mib=13675 paging_run_samples=0
+vm_avail_min_mib=12035
+VALID
+쉬는 중 3분
+[ab-f8-Pold20-1] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-1] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-1] 3) 예열
+[ab-f8-Pold20-1] 4) 통계 초기화
+[ab-f8-Pold20-1] 5) 측정 load
+[ab-f8-Pold20-1] 6) 기록
+[ab-f8-Pold20-1] 7) 유효성
+
+=== load 요약 ===
+세션 18000 (중도 포기 14571), 요청 64252 (194.7/s), 실패율 74.82% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18000     0.0 10000.0 10000.7 10014.2
+home_calendar         18000     0.0 10000.0 10000.6 10012.7
+home_recent           18000     0.0 10000.0 10000.6 10012.0
+home_daily             1799     4.0    13.1  9999.0 10000.3
+expense_create         1061     6.4    15.7  9999.0  9999.5
+report_monthly          854     8.5    18.3  9998.8  9999.3
+stats_monthly           731     8.4    23.1  9999.1  9999.7
+feedback_latest        1017     3.7    12.8  9999.2  9999.9
+fault_profile_update   4788     0.0 39998.8 39999.4 40000.9
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS dropped_iterations count==0
+FAIL http_req_failed rate<0.01
+
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=37
+win_avail_min_mib=13434 paging_run_samples=86
+vm_avail_min_mib=12053
+INVALID
+쉬는 중 3분
+[ab-f8-Pnew20-2] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pnew20-2] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pnew20-2] 3) 예열
+[ab-f8-Pnew20-2] 4) 통계 초기화
+[ab-f8-Pnew20-2] 5) 측정 load
+[ab-f8-Pnew20-2] 6) 기록
+[ab-f8-Pnew20-2] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 0), 요청 86615 (279.8/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     5.0    39.3    89.1   671.7
+home_calendar         18001     3.6    36.4    85.2   752.2
+home_recent           18001     3.5    36.3    86.0   647.5
+home_daily             8950     3.6    36.0    83.5   668.5
+expense_create         5367     5.9    42.4   108.8   756.4
+report_monthly         4517     7.1    42.2    90.7   574.9
+stats_monthly          3586     7.4    44.4   103.6   583.2
+feedback_latest        5389     3.3    28.2    78.7   556.3
+fault_profile_update   4801     9.8    65.3   210.0   705.5
+PASS dropped_iterations count==0
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS http_req_failed rate<0.01
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=61
+win_avail_min_mib=13367 paging_run_samples=1
+vm_avail_min_mib=12105
+VALID
+쉬는 중 3분
+[ab-f8-Pold20-2] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-2] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-2] 3) 예열
+[ab-f8-Pold20-2] 4) 통계 초기화
+[ab-f8-Pold20-2] 5) 측정 load
+[ab-f8-Pold20-2] 6) 기록
+[ab-f8-Pold20-2] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 14561), 요청 64246 (194.7/s), 실패율 74.78% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     0.0 10000.0 10000.6 10023.5
+home_calendar         18001     0.0 10000.0 10000.6 10023.0
+home_recent           18001     0.0 10000.0 10000.6 10023.4
+home_daily             1801     2.8     7.4 10000.3 10001.2
+expense_create         1073     5.3    13.8 10000.6 10001.1
+report_monthly          863     6.2    14.3 10000.4 10001.0
+stats_monthly           680     6.0    16.5 10000.6 10000.9
+feedback_latest        1067     2.5     8.5 10000.6 10001.1
+fault_profile_update   4757     0.0 39999.4 39999.9 40000.7
+PASS dropped_iterations count==0
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS http_req_duration{expected_response:true} p(95)<500
+FAIL http_req_failed rate<0.01
+
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=27
+win_avail_min_mib=14951 paging_run_samples=0
+vm_avail_min_mib=12051
+VALID
+쉬는 중 3분
+[ab-f8-Pnew20-3] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pnew20-3] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pnew20-3] 3) 예열
+[ab-f8-Pnew20-3] 4) 통계 초기화
+[ab-f8-Pnew20-3] 5) 측정 load
+[ab-f8-Pnew20-3] 6) 기록
+[ab-f8-Pnew20-3] 7) 유효성
+
+=== load 요약 ===
+세션 18000 (중도 포기 0), 요청 86666 (280.5/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18000     4.9    24.7    72.9   342.3
+home_calendar         18000     3.5    19.4    64.6   270.9
+home_recent           18000     3.4    18.6    65.4   298.6
+home_daily             8941     3.6    17.4    67.5   293.7
+expense_create         5443     5.9    23.3    74.2   268.8
+report_monthly         4490     7.1    23.3    84.9   312.2
+stats_monthly          3585     7.4    19.5    79.2   286.3
+feedback_latest        5405     3.2    14.6    65.9   265.8
+fault_profile_update   4800     9.7    41.8   121.9   457.6
+PASS http_req_failed rate<0.01
+PASS dropped_iterations count==0
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=62
+win_avail_min_mib=14486 paging_run_samples=2
+vm_avail_min_mib=12231
+VALID
+쉬는 중 3분
+[ab-f8-Pold20-3] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-3] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-3] 3) 예열
+[ab-f8-Pold20-3] 4) 통계 초기화
+[ab-f8-Pold20-3] 5) 측정 load
+[ab-f8-Pold20-3] 6) 기록
+[ab-f8-Pold20-3] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 14401), 요청 64566 (195.7/s), 실패율 73.57% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     0.0  9999.9 10000.5 10018.7
+home_calendar         18001     0.0  9999.9 10000.5 10018.6
+home_recent           18001     0.0  9999.9 10000.5 10018.6
+home_daily             1836     2.8   426.2  9998.1  9998.9
+expense_create         1128     5.4   427.8  9997.9  9998.3
+report_monthly          949     6.2   277.7  9997.6  9998.4
+stats_monthly           763     6.4   308.4  9997.8  9999.0
+feedback_latest        1104     2.7   314.4  9997.7  9998.6
+fault_profile_update   4781     0.0 39998.5 39998.9 40003.2
+PASS dropped_iterations count==0
+FAIL http_req_failed rate<0.01
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=26
+win_avail_min_mib=14769 paging_run_samples=0
+vm_avail_min_mib=12025
+VALID
+쉬는 중 3분
+[ab-f8-Pnew20-4] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pnew20-4] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pnew20-4] 3) 예열
+[ab-f8-Pnew20-4] 4) 통계 초기화
+[ab-f8-Pnew20-4] 5) 측정 load
+[ab-f8-Pnew20-4] 6) 기록
+[ab-f8-Pnew20-4] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 0), 요청 86952 (278.6/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     4.8    15.9    67.9   392.4
+home_calendar         18001     3.5    12.7    63.0   432.8
+home_recent           18001     3.4    12.6    62.7   362.0
+home_daily             9027     3.5    13.3    65.9   370.4
+expense_create         5537     5.8    15.8    73.2   315.9
+report_monthly         4521     6.7    16.4    82.9   274.7
+stats_monthly          3664     7.1    18.5    76.5   291.1
+feedback_latest        5397     3.2    11.5    67.0   497.3
+fault_profile_update   4801     9.3    39.1   120.5   445.7
+PASS http_req_failed rate<0.01
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS dropped_iterations count==0
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=60
+win_avail_min_mib=14420 paging_run_samples=0
+vm_avail_min_mib=12208
+VALID
+쉬는 중 3분
+[ab-f8-Pold20-4] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-4] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-4] 3) 예열
+[ab-f8-Pold20-4] 4) 통계 초기화
+[ab-f8-Pold20-4] 5) 측정 load
+[ab-f8-Pold20-4] 6) 기록
+[ab-f8-Pold20-4] 7) 유효성
+
+=== load 요약 ===
+세션 18000 (중도 포기 0), 요청 86653 (279.7/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18000     4.9    50.7   176.3   867.2
+home_calendar         18000     3.5    44.2   173.0   935.6
+home_recent           18000     3.5    44.8   173.7   588.2
+home_daily             8991     3.5    45.5   182.4   660.5
+expense_create         5289     5.8    52.7   187.4   610.2
+report_monthly         4551     7.2    57.8   183.6   560.0
+stats_monthly          3644     7.4    60.8   186.3   522.7
+feedback_latest        5375     3.2    42.7   181.9   557.8
+fault_profile_update   4801    10.1   100.6   314.6   791.3
+PASS dropped_iterations count==0
+PASS http_req_failed rate<0.01
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS http_req_duration{expected_response:true} p(95)<500
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=61
+win_avail_min_mib=14844 paging_run_samples=0
+vm_avail_min_mib=12118
+VALID
+쉬는 중 3분
+[ab-f8-Pnew20-5] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pnew20-5] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pnew20-5] 3) 예열
+[ab-f8-Pnew20-5] 4) 통계 초기화
+[ab-f8-Pnew20-5] 5) 측정 load
+[ab-f8-Pnew20-5] 6) 기록
+[ab-f8-Pnew20-5] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 0), 요청 86807 (279.9/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     4.9    17.4    67.2   328.7
+home_calendar         18001     3.5    14.4    63.8   281.0
+home_recent           18001     3.4    14.4    63.6   293.9
+home_daily             8970     3.5    12.6    65.3   275.0
+expense_create         5409     5.8    18.7    70.2   331.1
+report_monthly         4523     7.0    18.1    80.6   300.8
+stats_monthly          3626     7.4    19.2    78.1   286.4
+feedback_latest        5474     3.2    10.3    62.5   279.9
+fault_profile_update   4800    10.0    48.3   101.2   475.9
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS dropped_iterations count==0
+PASS http_req_failed rate<0.01
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=61
+win_avail_min_mib=15058 paging_run_samples=0
+vm_avail_min_mib=12232
+VALID
+쉬는 중 3분
+[ab-f8-Pold20-5] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-5] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-5] 3) 예열
+[ab-f8-Pold20-5] 4) 통계 초기화
+[ab-f8-Pold20-5] 5) 측정 load
+[ab-f8-Pold20-5] 6) 기록
+[ab-f8-Pold20-5] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 0), 요청 87018 (281.5/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     4.9    20.5    71.0   348.8
+home_calendar         18001     3.5    17.9    68.5   388.4
+home_recent           18001     3.4    17.6    67.6   386.5
+home_daily             9090     3.5    16.4    68.6   276.2
+expense_create         5499     5.8    24.7    73.9   208.9
+report_monthly         4551     7.0    20.3    84.4   407.0
+stats_monthly          3597     7.2    22.8    80.9   335.8
+feedback_latest        5476     3.2    10.8    68.3   350.8
+fault_profile_update   4800    10.2    50.3   138.2   435.3
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS dropped_iterations count==0
+PASS http_req_failed rate<0.01
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=62
+win_avail_min_mib=14984 paging_run_samples=0
+vm_avail_min_mib=12187
+VALID
+쉬는 중 3분
+[ab-f8-Pnew20-6] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pnew20-6] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pnew20-6] 3) 예열
+[ab-f8-Pnew20-6] 4) 통계 초기화
+[ab-f8-Pnew20-6] 5) 측정 load
+[ab-f8-Pnew20-6] 6) 기록
+[ab-f8-Pnew20-6] 7) 유효성
+
+=== load 요약 ===
+세션 18000 (중도 포기 0), 요청 86887 (279.8/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18000     4.9    25.6    69.6   361.7
+home_calendar         18000     3.5    18.8    65.7   338.0
+home_recent           18000     3.4    18.9    65.0   310.8
+home_daily             8980     3.6    19.5    66.2   312.8
+expense_create         5460     5.8    27.0    73.0   263.4
+report_monthly         4581     7.1    21.0    77.5   266.3
+stats_monthly          3646     7.3    26.6    79.6   232.2
+feedback_latest        5418     3.3    16.2    61.0   241.0
+fault_profile_update   4800     9.6    44.8    94.9   371.3
+PASS dropped_iterations count==0
+PASS http_req_failed rate<0.01
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=61
+win_avail_min_mib=14892 paging_run_samples=0
+vm_avail_min_mib=12164
+VALID
+쉬는 중 3분
+[ab-f8-Pold20-6] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-6] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-6] 3) 예열
+[ab-f8-Pold20-6] 4) 통계 초기화
+[ab-f8-Pold20-6] 5) 측정 load
+[ab-f8-Pold20-6] 6) 기록
+[ab-f8-Pold20-6] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 14560), 요청 64218 (194.6/s), 실패율 74.82% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     0.0 10000.0 10000.6 10010.4
+home_calendar         18001     0.0 10000.0 10000.5 10011.5
+home_recent           18001     0.0 10000.0 10000.5 10011.4
+home_daily             1785     2.8     6.9  9998.9  9999.4
+expense_create         1059     5.2    10.6  9999.0  9999.5
+report_monthly          862     6.6    15.6  9999.0  9999.9
+stats_monthly           697     6.4   123.1  9999.3  9999.7
+feedback_latest        1053     2.5     9.5  9999.1 10002.1
+fault_profile_update   4757     0.0 39997.8 39999.1 40001.0
+FAIL http_req_failed rate<0.01
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS dropped_iterations count==0
+
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=26
+win_avail_min_mib=14836 paging_run_samples=0
+vm_avail_min_mib=12119
+VALID
+쉬는 중 3분
+[ab-f8-Pnew20-7] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pnew20-7] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pnew20-7] 3) 예열
+[ab-f8-Pnew20-7] 4) 통계 초기화
+[ab-f8-Pnew20-7] 5) 측정 load
+[ab-f8-Pnew20-7] 6) 기록
+[ab-f8-Pnew20-7] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 0), 요청 86554 (278.8/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     4.9    46.7   176.5  1221.3
+home_calendar         18001     3.5    42.2   166.3  1203.7
+home_recent           18001     3.5    39.9   166.6  1177.5
+home_daily             8994     3.6    40.7   157.9  1229.0
+expense_create         5319     5.9    50.6   169.6  1168.1
+report_monthly         4451     6.8    46.2   176.2  1029.6
+stats_monthly          3586     7.2    48.5   178.2  1001.9
+feedback_latest        5399     3.2    36.4   164.1  1045.8
+fault_profile_update   4800     9.8    97.1   278.9  1547.0
+PASS http_req_failed rate<0.01
+PASS dropped_iterations count==0
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=61
+win_avail_min_mib=14419 paging_run_samples=0
+vm_avail_min_mib=12224
+VALID
+쉬는 중 3분
+[ab-f8-Pold20-7] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-7] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-7] 3) 예열
+[ab-f8-Pold20-7] 4) 통계 초기화
+[ab-f8-Pold20-7] 5) 측정 load
+[ab-f8-Pold20-7] 6) 기록
+[ab-f8-Pold20-7] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 14568), 요청 64311 (194.9/s), 실패율 74.77% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     0.0 10000.0 10000.6 10010.6
+home_calendar         18001     0.0 10000.0 10000.6 10012.4
+home_recent           18001     0.0 10000.0 10000.5 10012.3
+home_daily             1764     2.8     7.5 10000.7 10001.4
+expense_create         1096     5.3    11.0 10000.5 10001.0
+report_monthly          907     6.5    13.6 10000.4 10000.9
+stats_monthly           700     6.2    13.5 10000.1 10001.0
+feedback_latest        1051     2.7    59.7 10000.6 10001.6
+fault_profile_update   4788     0.0 39998.7 39999.2 40007.7
+FAIL http_req_failed rate<0.01
+PASS dropped_iterations count==0
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=27
+win_avail_min_mib=14780 paging_run_samples=0
+vm_avail_min_mib=12062
+VALID
+쉬는 중 3분
+[ab-f8-Pnew20-8] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pnew20-8] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pnew20-8] 3) 예열
+[ab-f8-Pnew20-8] 4) 통계 초기화
+[ab-f8-Pnew20-8] 5) 측정 load
+[ab-f8-Pnew20-8] 6) 기록
+[ab-f8-Pnew20-8] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 0), 요청 86858 (279.1/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     4.8    33.6   116.1   859.5
+home_calendar         18001     3.4    30.6   100.8   765.3
+home_recent           18001     3.4    29.5   103.0   777.2
+home_daily             9033     3.5    29.2   106.5   666.5
+expense_create         5326     5.8    31.4   140.4   689.5
+report_monthly         4484     6.8    33.1   147.6   783.2
+stats_monthly          3696     7.1    36.0   104.4   492.8
+feedback_latest        5513     3.2    26.1    85.4   430.2
+fault_profile_update   4801     9.5    62.1   198.3   676.3
+PASS http_req_failed rate<0.01
+PASS dropped_iterations count==0
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=59
+win_avail_min_mib=14366 paging_run_samples=0
+vm_avail_min_mib=12210
+VALID
+쉬는 중 3분
+[ab-f8-Pold20-8] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-8] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-app-1  Recreate
+ Container planus-loadtest-app-1  Recreated
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-8] 3) 예열
+[ab-f8-Pold20-8] 4) 통계 초기화
+[ab-f8-Pold20-8] 5) 측정 load
+[ab-f8-Pold20-8] 6) 기록
+[ab-f8-Pold20-8] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 0), 요청 86781 (280.1/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     4.7    28.5    79.7   432.3
+home_calendar         18001     3.4    21.0    76.6   450.8
+home_recent           18001     3.3    20.4    75.4   460.5
+home_daily             8932     3.5    23.2    76.7   476.0
+expense_create         5422     5.7    29.1    82.1   364.9
+report_monthly         4537     6.9    21.4    84.7   387.9
+stats_monthly          3628     6.9    27.4    95.2   335.7
+feedback_latest        5457     3.1    17.0    70.1   347.7
+fault_profile_update   4800     9.9    50.6   157.7   598.4
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS http_req_failed rate<0.01
+PASS dropped_iterations count==0
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=60
+win_avail_min_mib=14854 paging_run_samples=0
+vm_avail_min_mib=12163
+VALID
+쉬는 중 3분
+BATCH-DONE
+ Container planus-loadtest-grafana-1  Starting
+ Container planus-loadtest-grafana-1  Started
+ Container planus-loadtest-grafana-1  Stopping
+ Container planus-loadtest-grafana-1  Stopped
+[ab-f8-Pold20-1] 1) DB 되돌리기
+ Container planus-loadtest-app-1  Stopping
+ Container planus-loadtest-app-1  Stopped
+[ab-f8-Pold20-1] 2) DB·앱 재시작
+ Container planus-loadtest-db-1  Restarting
+ Container planus-loadtest-db-1  Started
+ Container planus-loadtest-db-1  Running
+ Container planus-loadtest-stub-1  Running
+ Container planus-loadtest-db-1  Waiting
+ Container planus-loadtest-db-1  Healthy
+ Container planus-loadtest-app-1  Starting
+ Container planus-loadtest-app-1  Started
+[ab-f8-Pold20-1] 3) 예열
+[ab-f8-Pold20-1] 4) 통계 초기화
+[ab-f8-Pold20-1] 5) 측정 load
+[ab-f8-Pold20-1] 6) 기록
+[ab-f8-Pold20-1] 7) 유효성
+
+=== load 요약 ===
+세션 18001 (중도 포기 13992), 요청 65275 (197.8/s), 실패율 70.67% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 5401
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary          18001     0.0 10000.0 10000.6 10001.9
+home_calendar         18001     0.0 10000.0 10000.5 10002.1
+home_recent           18001     0.0 10000.0 10000.5 10001.6
+home_daily             2200     3.1   241.0 10000.6 10001.7
+expense_create         1223     5.8   243.7 10000.5 10000.8
+report_monthly         1044     7.4   244.2 10000.6 10001.3
+stats_monthly           828     7.1   250.0 10000.4 10000.8
+feedback_latest        1207     2.9   200.7 10000.3 10000.9
+fault_profile_update   4768     0.0 39998.4 39999.0 40010.2
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+FAIL http_req_failed rate<0.01
+PASS dropped_iterations count==0
+
+restarts=0 oom=false running=true
+power_events=none
+dropped_iterations=0
+port_exhaustion_errors=0
+k6_cpu_avg_pct=29
+win_avail_min_mib=13404 paging_run_samples=4
+vm_avail_min_mib=12057
+VALID
+쉬는 중 3분
+BATCH-DONE
+ Container planus-loadtest-grafana-1  Starting
+ Container planus-loadtest-grafana-1  Started
