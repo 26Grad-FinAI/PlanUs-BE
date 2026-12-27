@@ -1,0 +1,13 @@
+# 2026-12-27 18:5x KST, 사후 보조 확인(사전 등록 아님). osiv-check.sh 출력.
+# 응답 코드 기록 파일은 Git Bash에서 15개 curl이 같은 파일에 동시에 덧붙이며 1줄만 남아 쓰지 않는다(아래 Hikari 값만 근거).
+true
+osiv=true after 10s:
+hikaricp_connections_active{application="planus",pool="HikariPool-1"} 10.0
+hikaricp_connections_pending{application="planus",pool="HikariPool-1"} 5.0
+stub: {"mode": "delay", "delay": 60.0, "calls": 96, "inflight": -86, "max_inflight": 0}
+false
+osiv=false after 10s:
+hikaricp_connections_active{application="planus",pool="HikariPool-1"} 0.0
+hikaricp_connections_pending{application="planus",pool="HikariPool-1"} 0.0
+stub: {"mode": "delay", "delay": 60.0, "calls": 15, "inflight": 15, "max_inflight": 15}
+# 첫 stub 줄은 이전 스모크 통계가 지워지지 않은 상태(모드만 바꾸고 reset 하지 않음)라 쓰지 않는다.

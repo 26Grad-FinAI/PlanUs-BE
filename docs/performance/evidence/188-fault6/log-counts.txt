@@ -1,0 +1,9 @@
+ab-f6-Mnew-1 메일제출거부=213 메일발송실패=178 'Connection is not available'=0 k6_request_timeout=0 k6_dial_timeout=0
+ab-f6-Mnew-2 메일제출거부=213 메일발송실패=176 'Connection is not available'=0 k6_request_timeout=0 k6_dial_timeout=0
+ab-f6-Mnew-3 메일제출거부=213 메일발송실패=178 'Connection is not available'=0 k6_request_timeout=0 k6_dial_timeout=0
+ab-f6-Mold-1 메일제출거부=0 메일발송실패=0 'Connection is not available'=3420 k6_request_timeout=42695 k6_dial_timeout=338
+ab-f6-Mold-2 메일제출거부=0 메일발송실패=0 'Connection is not available'=3420 k6_request_timeout=42745 k6_dial_timeout=325
+ab-f6-Mold-3 메일제출거부=0 메일발송실패=0 'Connection is not available'=3420 k6_request_timeout=42704 k6_dial_timeout=334
+ab-f6-Mtx-1 메일제출거부=0 메일발송실패=0 'Connection is not available'=3420 k6_request_timeout=42736 k6_dial_timeout=325
+ab-f6-Mtx-2 메일제출거부=0 메일발송실패=0 'Connection is not available'=3420 k6_request_timeout=42717 k6_dial_timeout=337
+ab-f6-OKnew-1 메일제출거부=0 메일발송실패=0 'Connection is not available'=0 k6_request_timeout=0 k6_dial_timeout=0
