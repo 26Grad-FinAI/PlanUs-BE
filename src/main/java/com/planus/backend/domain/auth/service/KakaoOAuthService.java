@@ -70,8 +70,13 @@ public class KakaoOAuthService {
         // 응답을 기다리는 동안 DB 커넥션을 붙잡아 다른 API 까지 막는다 (#188).
         verifyTokenAppId(request.idToken());
         KakaoUserInfo userInfo = fetchUserInfo(request.idToken());
+        // 신규 가입(REQUIRES_NEW 저장)도 트랜잭션 밖에서 한다. 바깥 트랜잭션이 커넥션을 쥔 채 저장용 두 번째
+        // 커넥션을 기다리면, 신규 가입이 풀 크기(10) 이상 동시에 올 때 풀 교착이 된다 (#188).
+        findOrCreateUser(userInfo);
         return transactionTemplate.execute(status -> {
-            UserAccount user = findOrCreateUser(userInfo);
+            UserAccount user = userAccountRepository
+                    .findByProviderAndProviderId(AuthProvider.KAKAO, String.valueOf(userInfo.id()))
+                    .orElseThrow(() -> new GeneralException(GeneralErrorCode.INTERNAL_SERVER_ERROR));
 
             String jwtAccessToken = jwtProvider.generateAccessToken(user.getId());
             String jwtRefreshToken = jwtProvider.generateRefreshToken(user.getId());
