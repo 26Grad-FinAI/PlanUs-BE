@@ -112,9 +112,12 @@ tasks.register('llmEval', JavaExec) {
 	mainClass = 'com.planus.backend.domain.aifeedback.llm.LlmEval'
 	workingDir = projectDir
 	javaLauncher = javaToolchains.launcherFor(java.toolchain)
+	// -P로 넘긴 값만 읽는다. project.hasProperty('base')는 Gradle의 base 확장도 찾아서, 기준선 없이 비교하면
+	// "extension 'base'"를 파일 경로로 넘겼다 (#201 첫 CI 실행)
+	def given = gradle.startParameter.projectProperties
 	args = ['cmd', 'out', 'repeat', 'cap', 'base', 'current', 'aa']
-			.findAll { project.hasProperty(it) }
-			.collect { "${it}=${project.property(it)}".toString() }
+			.findAll { given.containsKey(it) }
+			.collect { "${it}=${given[it]}".toString() }
 }
 
 spotless {

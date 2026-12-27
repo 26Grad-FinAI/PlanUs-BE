@@ -232,4 +232,13 @@ class LlmEvalTest {
         assertThat(LlmEval.report(base, cur, CALIBRATED, false)).contains("비교에서 뺀 시나리오: S0 ", "시나리오 23개");
         assertThat(LlmEval.report(null, cur, CALIBRATED, false)).contains("기준선이 아직 없어");
     }
+
+    @Test
+    @DisplayName("A/A 차이로 정하는 기준은 올림이라, 그 A/A 결과끼리 비교해도 넘지 않는다")
+    void thresholdRoundsUp() {
+        assertThat(LlmEval.threshold(-8.333333333333314)).isEqualTo(8.4);
+        assertThat(LlmEval.threshold(8.3)).isEqualTo(8.3);
+        assertThat(LlmEval.threshold(-1.4)).isEqualTo(5.0);
+        assertThat(LlmEval.threshold(0)).isEqualTo(5.0);
+    }
 }

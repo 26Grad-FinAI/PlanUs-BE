@@ -500,9 +500,7 @@ public final class LlmEval {
         if (aa) {
             sb.append(String.format(
                     "- 규칙에 넣을 기준 (max(5.0, |차이|)): firstPassPp %.1f, fallbackPp %.1f, correctionPp %.1f%n",
-                    Math.max(5, Math.abs(first.meanPp())),
-                    Math.max(5, Math.abs(fallback.meanPp())),
-                    Math.max(5, Math.abs(corrected.meanPp()))));
+                    threshold(first.meanPp()), threshold(fallback.meanPp()), threshold(corrected.meanPp())));
         }
         return sb.append(rejections(base, cur)).append(notPassed(cur)).toString();
     }
@@ -605,6 +603,13 @@ public final class LlmEval {
         if (rows.isEmpty()) return "";
         return "\n<details><summary>1차에 통과하지 못한 시나리오</summary>\n\n| 시나리오 | 보려는 위험 | 1차 통과 | 거절 이유 |\n|---|---|---|---|\n"
                 + rows + "\n</details>\n";
+    }
+
+    /**
+     * A/A 차이로 정하는 기준. 0.1%p 단위로 <b>올린다</b> — 반올림하면 8.33%p가 8.3이 되어, 기준을 정한 A/A 결과끼리 비교해도 경고가 떴다 (#201).
+     */
+    static double threshold(double aaDiffPp) {
+        return Math.max(5.0, Math.ceil(Math.abs(aaDiffPp) * 10 - 1e-9) / 10);
     }
 
     private static String shortSha(String s) {

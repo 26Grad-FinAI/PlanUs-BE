@@ -1,10 +1,10 @@
 {
   "calibrated": true,
-  "firstPassPp": 8.3,
+  "firstPassPp": 8.4,
   "fallbackPp": 5.0,
   "correctionPp": 5.0,
   "maxErrorRate": 0.1,
   "inputUsdPerMTok": 3.0,
   "outputUsdPerMTok": 15.0,
-  "note": "기준은 2026-12-27 로컬 A/A 측정(24시나리오×3회 두 번)으로 정했다: max(5.0, |A/A 차이|). 1차 통과 차이 -8.3%p, 폴백 -1.4%p, 보정 0. 결과는 docs/ai-feedback/201-aa-results.md. 단가는 추정 비용 표시용이다."
+  "note": "기준은 2026-12-27 로컬 A/A 측정(24시나리오×3회 두 번)으로 정했다: max(5.0, |A/A 차이|). 1차 통과 차이 -8.33%p(0.1%p 단위로 올려 8.4), 폴백 -1.4%p, 보정 0. 결과는 docs/ai-feedback/201-aa-results.md. 단가는 추정 비용 표시용이다."
 }
