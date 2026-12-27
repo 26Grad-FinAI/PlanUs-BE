@@ -3,6 +3,8 @@ package com.planus.backend.domain.aibudget.client;
 import com.planus.backend.domain.aibudget.client.dto.AiBudgetRequest;
 import com.planus.backend.domain.aibudget.client.dto.AiBudgetResponse;
 import com.planus.backend.domain.aibudget.config.AiBudgetProperties;
+import com.planus.backend.global.apiPayload.code.GeneralErrorCode;
+import com.planus.backend.global.apiPayload.exception.GeneralException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.slf4j.Logger;
@@ -12,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /** AI 예산 산출 서버 HTTP 클라이언트. */
 @Component
@@ -20,15 +23,22 @@ public class AiBudgetClient {
     private static final Logger log = LoggerFactory.getLogger(AiBudgetClient.class);
 
     private final RestClient client;
+    private final RestClient healthClient;
     private final AiBudgetProperties properties;
 
     public AiBudgetClient(AiBudgetProperties properties) {
         this.properties = properties;
+        this.client = buildClient(properties, properties.getReadTimeout());
+        // health 는 요청 스레드에서 동기로 부르므로 짧은 타임아웃을 따로 쓴다 (#188)
+        this.healthClient = buildClient(properties, properties.getHealthReadTimeout());
+    }
+
+    private static RestClient buildClient(AiBudgetProperties properties, int readTimeoutSeconds) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(properties.getConnectTimeout()))
                 .build());
-        factory.setReadTimeout(Duration.ofSeconds(properties.getReadTimeout()));
-        this.client = RestClient.builder()
+        factory.setReadTimeout(Duration.ofSeconds(readTimeoutSeconds));
+        return RestClient.builder()
                 .baseUrl(properties.getBaseUrl())
                 .requestFactory(factory)
                 .build();
@@ -62,14 +72,26 @@ public class AiBudgetClient {
                 .body(AiBudgetResponse.class);
     }
 
-    /** AI 서버 health check. 서버를 깨우는 용도로 사용. */
+    /**
+     * AI 서버 health check. 서버를 깨우는 용도로 사용.
+     *
+     * <p>요청이 AI 서버에 닿으면 깨우기는 시작되므로, 응답을 기다리는 시간은 {@code healthReadTimeout}으로 제한한다.</p>
+     *
+     * @throws GeneralException 시간 초과·연결 실패·오류 응답이면 AI_BUDGET_SERVICE_UNAVAILABLE(503)
+     */
     public String healthCheck() {
-        return client.get()
-                .uri("/health")
-                .header("Authorization", "Bearer " + properties.getApiKey())
-                .header("X-PlanUS-Token", properties.getPlanusToken())
-                .retrieve()
-                .body(String.class);
+        try {
+            return healthClient
+                    .get()
+                    .uri("/health")
+                    .header("Authorization", "Bearer " + properties.getApiKey())
+                    .header("X-PlanUS-Token", properties.getPlanusToken())
+                    .retrieve()
+                    .body(String.class);
+        } catch (RestClientException e) {
+            log.warn("AI 서버 health check 실패: {}", e.getMessage());
+            throw new GeneralException(GeneralErrorCode.AI_BUDGET_SERVICE_UNAVAILABLE);
+        }
     }
 
     /** AI 예산 서버 호출 실패 예외. */
