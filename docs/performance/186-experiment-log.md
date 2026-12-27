@@ -1395,3 +1395,45 @@ DB 계열(Hibernate·PG·Hikari·Spring Data)을 한 번이라도 지나는 샘�
 **정리해 말할 수 있는 것**: "AI 서버 health check 120초 지연 시, 2/s 호출만으로 무관 API 요청의 47.6%가 실패하던 것을(3/3), health 전용 타임아웃 10초 분리 후 0%(3/3)로 만들었다. 수정 전·후 이미지 차이는 `AiBudgetClient` 하나다." 현재 프론트는 이 API를 부르지 않으므로 "운영 장애를 막았다"가 아니라 "잠재 위험 경로를 찾아 없앴다"로 말해야 한다.
 
 **한계**: 합성 부하·한 대 PC, 조건당 3회. 10초는 판단으로 정한 값이며, 연결 타임아웃(10초)이 따로 있어, 연결 단계가 멈추는 장애에서 붙잡는 시간이 10초인지 더 긴지는 확인하지 않았다(이번 장애는 연결 후 응답 지연). 스레드 점유가 10초 × 도착률이므로 `/health` 도착률이 약 20/s를 넘으면 다시 포화된다(재지 않음). 지연이 120초 고정인 한 가지 장애 모양만 봤다. 콜드 스타트 중 `/health`가 503을 돌려주는 동작 변화가 프론트에 미치는 영향은 확인하지 않았다.
+
+### 15-17. 비밀번호 재설정 메일 SMTP 장애 — 설계와 사전 예측 (측정 전 고정)
+
+**발견(코드 점검, 2026-12-27)**: `AuthService.sendPasswordResetCode`가 `@Transactional` 안에서 `MailService`로 SMTP 발송을 동기로 한다. SMTP 타임아웃 설정이 어디에도 없어 JavaMail 기본값(연결·읽기·쓰기 무제한)이다. 이 API(`POST /api/auth/password-reset/send`)는 인증 없이 부를 수 있다(가입된 LOCAL 이메일일 때만 DB 작업과 메일 발송까지 간다). SMTP(Gmail)가 멈추면 요청마다 DB 커넥션과 Tomcat 스레드를 무한정 붙잡는다.
+
+**open-in-view 가설(H-osiv)**: Spring의 `HibernateJpaVendorAdapter`는 `hibernate.connection.handling_mode=DELAYED_ACQUISITION_AND_HOLD`를 설정한다(spring-orm 6.2.19 클래스에서 문자열 확인). DEV와 부하 테스트 프로필은 open-in-view 기본값(켜짐)이다. 그러면 요청 안에서 한 번 잡은 커넥션은 트랜잭션이 끝나도 요청이 끝날 때까지 EntityManager가 쥔다. 따라서 **Kakao 때처럼 메일 발송을 트랜잭션 밖으로 옮기는 것만으로는 커넥션이 풀리지 않는다**고 예측한다(Kakao는 외부 호출이 DB 접근보다 먼저라 해당하지 않는다). 이 가설은 측정 전에는 코드·라이브러리 읽기에만 근거한다.
+
+**수정(mail-new)**: (1) 메일은 트랜잭션 커밋 뒤(`afterCommit`) 메일 전용 스레드풀(`mailExecutor`, 코어 2·최대 4·대기열 100, 가득 차면 거부)로 넘긴다. 거부되면 로그만 남기고 요청은 성공으로 끝난다. (2) SMTP 연결·읽기·쓰기 타임아웃 5초(`application.yaml`). 단위 테스트: `AuthServicePasswordResetTest`(요청 스레드에서 메일을 보내지 않고 커밋 뒤 비동기로 넘김, 거부돼도 실패하지 않음), `MailTimeoutConfigTest`(dev 설정과 합쳐져 타임아웃이 들어가는지, 인사말을 보내지 않는 서버에 4~9초 안에 실패하는지).
+
+**측정 도구**: 가짜 서버에 최소 SMTP(포트 1025)를 추가했다. 모드는 HTTP와 같다(delay = 인사말 전에 잔다). 앱은 `SPRING_MAIL_HOST=stub`, `SPRING_MAIL_PORT=1025`. k6 `FAULT_TARGET=mail`은 시드의 LOCAL 사용자 이메일(`lt{n}@loadtest.planus`)로 재설정을 요청한다.
+
+**이미지** (jar 안 `BOOT-INF/classes` 전체 해시 비교로 확인)
+
+| 이미지 | 내용 | 수정 전(mail-old) 대비 다른 파일 |
+|---|---|---|
+| mail-old | develop `9531802`(현재 DEV 배포와 같은 코드) | - |
+| mail-tx | 측정용 변형(태그 `exp188-r6-txonly`, 머지하지 않음): DB 작업만 `TransactionTemplate`, 메일은 트랜잭션 밖에서 동기, 타임아웃 없음 | `AuthService.class` 1개 |
+| mail-new | 수정 후 | `AuthService`(+내부 클래스), `MailService`, `AsyncConfig`, `application.yaml` |
+
+스모크 확인(측정 아님, 1회씩): SMTP 8초 지연에서 재설정 응답 mail-old 8.38초, mail-tx 8.35초, mail-new 0.33초(메일 스레드가 5초 뒤 실패 로그).
+
+**조건** (`batch-fault6.sh`, 무관 API 60세션/s 5분, 장애는 60초부터 4분, 라운드마다 Mold→Mnew→Mtx, 9회 약 2시간 20분)
+
+| 조건 | 이미지 | 내용 | 반복 |
+|---|---|---|---|
+| Mold | mail-old | SMTP 인사말 120초 지연, 재설정 요청 2/s | 3 |
+| Mnew | mail-new | 같은 조건 | 3 |
+| Mtx | mail-tx | 같은 조건 | 2 |
+| OKnew | mail-new | SMTP 정상, 2/s (회귀 확인) | 1 |
+
+**사전 예측** (판정 지표 / 참고 지표)
+
+| 조건 | 판정 지표 | 참고 지표 | 확신 |
+|---|---|---|---|
+| Mold | 무관 API SLO **3/3 위반**, 요청 실패율 ≥ 30% | Hikari 사용 중 10 도달(장애 시작 후 약 5초 = 10 ÷ 2/s), Tomcat 200 도달 3/3 | 높음 |
+| Mtx | 무관 API SLO **2/2 위반**, 요청 실패율 ≥ 30% (Mold와 같은 양상) | Hikari 사용 중 10 도달 | 중간 (H-osiv에 달림) |
+| Mnew | 무관 API SLO **3/3 통과**, 요청 실패율 < 1% | 재설정 응답 200, 중앙값 < 100ms. Tomcat 최대 < 40. Hikari 대기 ≤ 5. 메일 제출 거부 로그 150~280건(처리 0.4~0.8건/s, 도착 2/s, 대기열 100). 가짜 서버 동시 연결 60~110(앱이 5초에 끊어도 가짜 서버 쪽은 120초 잔다) | 판정 높음, 참고 낮음 |
+| OKnew | SLO 통과 | 재설정 응답 중앙값 < 100ms, 거부 로그 0건, 가짜 서버 호출 수 ≈ 재설정 요청 수 | 중간 |
+
+**해석 규칙(미리)**: Mtx가 위반 → H-osiv 지지(트랜잭션 밖으로 옮기는 것만으로는 부족). Mtx가 통과 → H-osiv 기각, 트랜잭션 경계만으로 충분했고 비동기는 Tomcat 스레드 보호 이상의 의미가 없다(그대로 기록한다). Mnew 위반 → 다른 경로가 커넥션·스레드를 잡는다(덤프로 확인).
+
+**한계(미리)**: 합성 부하. 재설정 요청 2/s는 실제 사용보다 훨씬 높지만, 인증 없이 부를 수 있어 가입된 이메일을 아는 누구나 만들 수 있는 수준이다. SMTP 지연 120초는 "멈춤"을 흉내 낸 값이다. 메일 풀이 가득 찬 동안의 재설정 요청은 응답은 성공인데 메일이 가지 않는다(동작 변화, 사용자는 다시 요청해야 한다). 반복 2~3회.
