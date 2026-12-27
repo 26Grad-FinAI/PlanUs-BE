@@ -139,7 +139,12 @@ class LlmEvalTest {
             assertThat(x.outcome()).isEqualTo(Outcome.RETRY_PASS);
             assertThat(x.calls()).isEqualTo(2);
             assertThat(x.rejections()).containsExactly("숫자");
+            // 거절된 응답 원문도 이유와 함께 남는다 — 오탐인지 사람이 확인할 수 있게
+            assertThat(x.rejected()).containsExactly(new LlmEval.Rejected("숫자", "이번 달은 9,999,999원을 썼어요."));
         });
+        // 결과 파일에 저장했다가 다시 읽어도 원문이 남는다
+        Result back = LlmEval.MAPPER.readValue(LlmEval.MAPPER.writeValueAsString(r), Result.class);
+        assertThat(back).isEqualTo(r);
     }
 
     private static boolean isRetry(JsonNode req) {

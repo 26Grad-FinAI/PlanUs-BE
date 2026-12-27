@@ -103,8 +103,17 @@ public final class LlmEval {
         ERROR
     }
 
-    /** @param rejections 거절된 응답마다 처음 걸린 검사 이름 */
-    record Render(Outcome outcome, int calls, List<String> rejections, String text) {}
+    /**
+     * @param rejections 거절된 응답마다 처음 걸린 검사 이름
+     * @param rejected 거절된 응답 원문과 이유. 오류인지 검사기 오탐인지 사람이 보고 골든셋으로 옮기려고 남긴다. 예전 결과 파일에는 없어 null일 수 있다
+     */
+    record Render(Outcome outcome, int calls, List<String> rejections, String text, List<Rejected> rejected) {
+        Render(Outcome outcome, int calls, List<String> rejections, String text) {
+            this(outcome, calls, rejections, text, List.of());
+        }
+    }
+
+    record Rejected(String reason, String text) {}
 
     record ScenarioResult(String id, String risk, String contextHash, String promptHash, List<Render> renders) {
 
@@ -319,12 +328,14 @@ public final class LlmEval {
         else outcome = Outcome.FALLBACK;
 
         Function<String, String> check = job.check().apply(renderer);
-        List<String> rejections = responses.stream()
-                .filter(t -> t != null && !t.isBlank())
-                .map(check)
-                .filter(Objects::nonNull)
-                .toList();
-        return new Render(outcome, meter.totalCalls(), rejections, text);
+        List<Rejected> rejected = new ArrayList<>();
+        for (String t : responses) {
+            if (t == null || t.isBlank()) continue;
+            String reason = check.apply(t);
+            if (reason != null) rejected.add(new Rejected(reason, t));
+        }
+        List<String> rejections = rejected.stream().map(Rejected::reason).toList();
+        return new Render(outcome, meter.totalCalls(), rejections, text, rejected);
     }
 
     private static ObjectProvider<LlmClient> provider(LlmClient client) {
