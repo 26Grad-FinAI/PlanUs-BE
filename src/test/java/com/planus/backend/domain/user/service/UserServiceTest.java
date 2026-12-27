@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -31,7 +32,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class UserServiceTest {
 
@@ -41,6 +44,7 @@ class UserServiceTest {
     private UserAccountRepository userAccountRepository;
     private ExpenseRepository expenseRepository;
     private ApplicationEventPublisher eventPublisher;
+    private PlatformTransactionManager transactionManager;
     private UserService userService;
 
     @BeforeEach
@@ -48,7 +52,9 @@ class UserServiceTest {
         userAccountRepository = mock(UserAccountRepository.class);
         expenseRepository = mock(ExpenseRepository.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
-        userService = new UserService(userAccountRepository, expenseRepository, FIXED_CLOCK, eventPublisher);
+        transactionManager = mock(PlatformTransactionManager.class);
+        userService = new UserService(
+                userAccountRepository, expenseRepository, FIXED_CLOCK, eventPublisher, transactionManager);
     }
 
     @Nested
@@ -64,6 +70,20 @@ class UserServiceTest {
             userService.saveProfile(1L, validRequest());
 
             verify(eventPublisher).publishEvent(new ProfileSavedEvent(1L));
+        }
+
+        @Test
+        @DisplayName("예산 산출 트리거 이벤트는 프로필 트랜잭션이 커밋된 뒤에 발행한다 (#188 풀 교착)")
+        void saveProfile_publishesEventAfterCommit() {
+            UserAccount user = spy(UserAccount.builder().id(1L).nickname("김스펜드").build());
+            when(userAccountRepository.findById(1L)).thenReturn(Optional.of(user));
+
+            userService.saveProfile(1L, validRequest());
+
+            InOrder order = inOrder(transactionManager, eventPublisher);
+            order.verify(transactionManager).getTransaction(any());
+            order.verify(transactionManager).commit(any());
+            order.verify(eventPublisher).publishEvent(new ProfileSavedEvent(1L));
         }
 
         @Test
@@ -150,6 +170,20 @@ class UserServiceTest {
             userService.updateProfile(1L, validRequest());
 
             verify(eventPublisher).publishEvent(new ProfileSavedEvent(1L));
+        }
+
+        @Test
+        @DisplayName("예산 재산출 트리거 이벤트는 프로필 트랜잭션이 커밋된 뒤에 발행한다 (#188 풀 교착)")
+        void updateProfile_publishesEventAfterCommit() {
+            UserAccount user = spy(UserAccount.builder().id(1L).nickname("김스펜드").build());
+            when(userAccountRepository.findById(1L)).thenReturn(Optional.of(user));
+
+            userService.updateProfile(1L, validRequest());
+
+            InOrder order = inOrder(transactionManager, eventPublisher);
+            order.verify(transactionManager).getTransaction(any());
+            order.verify(transactionManager).commit(any());
+            order.verify(eventPublisher).publishEvent(new ProfileSavedEvent(1L));
         }
 
         @Test
