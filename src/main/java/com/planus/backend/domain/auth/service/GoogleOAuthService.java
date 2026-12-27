@@ -21,7 +21,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Google OAuth2 SDK(id_token 검증) 방식 소셜 로그인 서비스. */
 @Slf4j
@@ -32,15 +33,18 @@ public class GoogleOAuthService {
     private final UserAccountPersister userAccountPersister;
     private final JwtProvider jwtProvider;
     private final GoogleIdTokenVerifier verifier;
+    private final TransactionTemplate transactionTemplate;
 
     public GoogleOAuthService(
             UserAccountRepository userAccountRepository,
             UserAccountPersister userAccountPersister,
             JwtProvider jwtProvider,
+            PlatformTransactionManager transactionManager,
             @Value("${planus.oauth2.google.client-id}") String clientId) {
         this.userAccountRepository = userAccountRepository;
         this.userAccountPersister = userAccountPersister;
         this.jwtProvider = jwtProvider;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), GsonFactory.getDefaultInstance())
                 .setAudience(Collections.singletonList(clientId))
                 .build();
@@ -55,8 +59,8 @@ public class GoogleOAuthService {
      * @param request 클라이언트 SDK가 발급한 id_token
      * @return 사용자 정보 및 JWT 토큰
      */
-    @Transactional
     public LoginResponse login(SocialLoginRequest request) {
+        // id_token 검증(공개키 조회가 필요하면 Google 호출)은 트랜잭션 밖에서 한다 (#188).
         GoogleIdToken.Payload payload = verifyIdToken(request.idToken());
 
         if (!Boolean.TRUE.equals(payload.getEmailVerified())) {
@@ -67,13 +71,20 @@ public class GoogleOAuthService {
         String email = payload.getEmail();
         String name = (String) payload.get("name");
 
-        UserAccount user = findOrCreateUser(sub, email, name);
+        // 신규 가입(REQUIRES_NEW 저장)도 트랜잭션 밖에서 한다. 바깥 트랜잭션이 커넥션을 쥔 채 저장용 두 번째
+        // 커넥션을 기다리면, 신규 가입이 풀 크기 이상 동시에 올 때 풀 교착이 된다 (#188, KakaoOAuthService 와 같음).
+        findOrCreateUser(sub, email, name);
+        return transactionTemplate.execute(status -> {
+            UserAccount user = userAccountRepository
+                    .findByProviderAndProviderId(AuthProvider.GOOGLE, sub)
+                    .orElseThrow(() -> new GeneralException(GeneralErrorCode.INTERNAL_SERVER_ERROR));
 
-        String jwtAccessToken = jwtProvider.generateAccessToken(user.getId());
-        String jwtRefreshToken = jwtProvider.generateRefreshToken(user.getId());
-        user.updateRefreshToken(jwtProvider.hashToken(jwtRefreshToken));
+            String jwtAccessToken = jwtProvider.generateAccessToken(user.getId());
+            String jwtRefreshToken = jwtProvider.generateRefreshToken(user.getId());
+            user.updateRefreshToken(jwtProvider.hashToken(jwtRefreshToken));
 
-        return AuthConverter.toLoginResponse(user, jwtAccessToken, jwtRefreshToken);
+            return AuthConverter.toLoginResponse(user, jwtAccessToken, jwtRefreshToken);
+        });
     }
 
     /**
