@@ -73,6 +73,8 @@ class BudgetPlanServiceTest {
                 fcmService,
                 objectMapper,
                 applicationContext);
+        // 프록시 대신 자기 자신을 돌려준다(트랜잭션·비동기 없이 로직만 검증)
+        when(applicationContext.getBean(BudgetPlanService.class)).thenReturn(service);
     }
 
     @Nested
@@ -113,6 +115,41 @@ class BudgetPlanServiceTest {
                     .thenReturn(Optional.of(existing));
 
             assertThatThrownBy(() -> service.triggerBudgetPlan(userId)).isInstanceOf(GeneralException.class);
+        }
+
+        @Test
+        @DisplayName("요청을 만든 뒤 작업을 제출하고, 제출이 거부되면 그 뒤에 실패 처리한다 (#188)")
+        void rejected_marksFailedAfterRequestCreated() {
+            Long userId = 1L;
+            LocalDate yearMonth = LocalDate.now().withDayOfMonth(1);
+            BudgetPlanService self = mock(BudgetPlanService.class);
+            when(applicationContext.getBean(BudgetPlanService.class)).thenReturn(self);
+            when(self.createPendingRequest(userId)).thenReturn(yearMonth);
+            doThrow(new org.springframework.core.task.TaskRejectedException("queue full"))
+                    .when(self)
+                    .executePlanAsync(userId, yearMonth);
+
+            service.triggerBudgetPlan(userId);
+
+            org.mockito.InOrder order = inOrder(self);
+            order.verify(self).createPendingRequest(userId);
+            order.verify(self).executePlanAsync(userId, yearMonth);
+            order.verify(self).markFailed(userId, yearMonth, "처리 대기열 초과");
+        }
+
+        @Test
+        @DisplayName("제출이 받아들여지면 실패 처리하지 않는다")
+        void accepted_doesNotMarkFailed() {
+            Long userId = 1L;
+            LocalDate yearMonth = LocalDate.now().withDayOfMonth(1);
+            BudgetPlanService self = mock(BudgetPlanService.class);
+            when(applicationContext.getBean(BudgetPlanService.class)).thenReturn(self);
+            when(self.createPendingRequest(userId)).thenReturn(yearMonth);
+
+            service.triggerBudgetPlan(userId);
+
+            verify(self).executePlanAsync(userId, yearMonth);
+            verify(self, never()).markFailed(anyLong(), any(), anyString());
         }
     }
 
