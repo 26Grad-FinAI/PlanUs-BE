@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpServerErrorException;
@@ -92,7 +95,7 @@ class KakaoOAuthServiceTest {
                     .thenReturn(Optional.empty())
                     .thenReturn(Optional.of(user));
             when(userAccountRepository.findByEmail("user@kakao.com")).thenReturn(Optional.empty());
-            org.mockito.Mockito.doAnswer(inv -> {
+            doAnswer(inv -> {
                         verify(transactionManager, never()).getTransaction(any());
                         return null;
                     })
@@ -105,7 +108,11 @@ class KakaoOAuthServiceTest {
             kakaoOAuthService.login(validRequest());
 
             verify(userAccountPersister).saveAndFlush(any());
-            verify(transactionManager).getTransaction(any());
+            // 토큰 갱신은 트랜잭션 시작과 커밋 사이에 일어나야 한다
+            InOrder order = inOrder(transactionManager, user);
+            order.verify(transactionManager).getTransaction(any());
+            order.verify(user).updateRefreshToken("h");
+            order.verify(transactionManager).commit(any());
         }
 
         @Test
@@ -139,13 +146,13 @@ class KakaoOAuthServiceTest {
         @Test
         @DisplayName("Kakao 외부 호출 중에는 트랜잭션이 열려 있지 않다 (#188: 외부 지연이 DB 커넥션을 붙잡지 않도록)")
         void login_externalCallsRunOutsideTransaction() {
-            org.mockito.Mockito.doAnswer(inv -> {
+            doAnswer(inv -> {
                         verify(transactionManager, never()).getTransaction(any());
                         return null;
                     })
                     .when(kakaoOAuthService)
                     .verifyTokenAppId(anyString());
-            org.mockito.Mockito.doAnswer(inv -> {
+            doAnswer(inv -> {
                         verify(transactionManager, never()).getTransaction(any());
                         return userInfo();
                     })
