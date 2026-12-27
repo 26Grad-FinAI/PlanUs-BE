@@ -1485,3 +1485,51 @@ DB 계열(Hibernate·PG·Hikari·Spring Data)을 한 번이라도 지나는 샘�
 - 주입으로 찾은 잠재 결함(재설정 메일을 트랜잭션·요청 스레드 안에서 타임아웃 없이 동기 발송)을 고쳤고, 같은 조건 재측정에서 무관 API 실패율이 99.9%(3/3) → 0.0%(3/3)로 바뀌는 것을 확인했다. 정상 SMTP에서 회귀는 보이지 않았다(1회).
 - "트랜잭션 밖으로 옮기기"(Kakao 수정과 같은 방식)는 open-in-view가 켜진 이 서비스에서는 효과가 없었다(Mtx 2/2). open-in-view를 끄는 것은 지연 로딩에 기대는 다른 API를 깰 수 있어 이번에 하지 않았다(따로 이슈로 다룰 후보).
 - 한계: 합성 부하, 반복 2~3회, SMTP 120초 멈춤은 가정한 장애다. 운영 SMTP(Gmail)가 실제로 멈춘 기록은 확인하지 않았다. 수정 후에는 메일 풀이 가득 찬 동안 재설정 응답은 성공이지만 메일이 가지 않는다(Mnew에서 3회 모두 213건). 사용자에게 알리는 방식은 정하지 않았다.
+
+### 15-19. 프로필 저장 뒤 예산 산출 트리거 풀 교착 — 발견, 수정, 사전 예측 (측정 전 고정, 2026-12-28)
+
+**발견(코드 점검)**: `UserService.saveProfile`·`updateProfile`(`@Transactional`) 안에서 `ProfileSavedEvent`를 게시하면 `ProfileBudgetPlanTrigger`(`@TransactionalEventListener(AFTER_COMMIT)`)가 커밋 직후 단계에서 `BudgetPlanService.triggerBudgetPlan`(`REQUIRES_NEW`)을 부른다. 이 단계에서는 프로필 트랜잭션의 자원이 아직 묶여 있어 `REQUIRES_NEW`가 바깥 트랜잭션을 보류하고 **두 번째 커넥션**을 잡는다(open-in-view면 첫 커넥션은 요청 끝까지 쥔다, 15-17·15-18). 15-11의 신규 가입 교착과 같은 종류다.
+
+**탐색(측정 아님, 사전 등록 전. 발견을 확인하려고 한 것이라 판정에 쓰지 않는다)**
+- 탐색 1 (00:14경, 사용 중이던 앱 `mail-new` 이미지, 이 경로는 develop과 같은 코드): 평상시 60세션/s + 프로필 수정 20/s를 k6 컨테이너로 직접 걸었다(예열·DB 초기화 없음). 사용자가 중간에 실행을 멈췄는데도 앱은 Hikari 사용 10·대기 205, Tomcat 200으로 묶인 채 남았다. 스레드 덤프 1회: Hikari를 기다리는 스레드 205개, 그 중 **9개가 `ProfileBudgetPlanTrigger.onProfileSaved` → `triggerBudgetPlan` → `handleExistingTransaction` → `startTransaction` → `HikariPool.getConnection`**(커밋 직후 단계 `TransactionalApplicationListenerSynchronization.afterCompletion` 안). 나머지는 무관 API가 커넥션을 기다리는 것. k6 결과 파일은 다음 탐색이 덮어써 남지 않았다. 덤프는 `evidence/188-fault7/probe/dump1-trigger-stack.txt`에 대표 스택만 남긴다.
+- 탐색 2 (00:20, 앱 재시작 15초 뒤 같은 부하): 프로필 수정 시작(30초) 전에 이미 Hikari 10·대기 186·Tomcat 200이었다. **예열 없이 찬 JVM에 60세션/s를 건 교란**이라 이 탐색은 해석하지 않는다(요청 실패 94%, 커넥션 타임아웃 로그 1,998건, 트리거 실패 로그 36건이 있었지만 원인을 가를 수 없다).
+- 탐색 3 (00:25, 재시작·순차 20건 예열 뒤 다른 부하 없이 프로필 수정 30건 동시): 30건 모두 200, 최대 0.13초, Hikari 대기 0. 다른 부하가 없으면 10건이 동시에 "첫 커넥션을 쥐고 두 번째를 기다리는" 상태가 되지 않는다. 교착에는 평상시 부하로 풀이 잠깐 차는 순간이 필요하다고 본다(가설).
+
+**수정(prof-new, 커밋 `5166b50`)**: `UserService.saveProfile`·`updateProfile`에서 DB 작업만 `TransactionTemplate`로 커밋하고, 이벤트는 트랜잭션이 끝난 뒤 게시한다. 리스너는 `fallbackExecution = true`(활성 트랜잭션이 없으면 바로 실행, 바깥 트랜잭션 안에서 불리면 기존처럼 그 커밋 뒤). 활성 트랜잭션이 없으면 `triggerBudgetPlan`의 `REQUIRES_NEW`는 새 트랜잭션을 같은 요청의 커넥션(open-in-view EntityManager)으로 시작하므로 요청당 커넥션 1개만 쓴다.
+- 테스트: `ProfileBudgetPlanTriggerIntegrationTest.saveProfile_triggerRunsWithoutActiveTransaction`(트리거 시점 활성 트랜잭션 없음, **수정 전 코드에서 이 테스트만 실패** 확인, 기존 6개는 통과), `UserServiceTest`(커밋 → 이벤트 순서, 저장·수정 각각). 전체 테스트 942개 통과(건너뜀 7).
+- **이번에 고치지 않은 것**: `triggerBudgetPlan`의 `afterCommit`에서 AI 작업 제출이 거부되면 `markFailed`(`REQUIRES_NEW`)가 같은 이유로 두 번째 커넥션을 잡는다. AI 대기열(최대 5 + 50)이 찰 때만 생기고 이번 조건(AI 가짜 서버 정상)에서는 일어나지 않을 것으로 본다. 후보로 남긴다.
+
+**이미지** (jar 전체를 풀어 `BOOT-INF/classes` 해시 비교)
+
+| 이미지 | 코드 | prof-old 대비 다른 파일 |
+|---|---|---|
+| prof-old | `8a592bd`(PR #208 브랜치 끝, 이 경로는 develop과 같음) | - |
+| prof-new | `5166b50` | `UserService.class`, `ProfileBudgetPlanTrigger.class`. `application.yaml`은 줄 끝(CR)만 다르고 내용 같음(빌드한 작업 폴더 차이) |
+
+**측정 도구**: k6 `FAULT_TARGET=profile`(무작위 사용자로 `PUT /api/users/me/profile`, 클라이언트 40초 제한, 외부 장애 없음 `mode=ok`), `fault.py` 대상 추가, `dump.py`에 `SIG` 환경 변수(스택에서 찾을 문자열), `batch-fault7.sh`(부하 시작 후 90·120·150·180·210초 스레드 덤프 5회).
+
+**조건** (`batch-fault7.sh`, 무관 API 60세션/s 5분, 프로필 수정은 60초부터 4분, 라운드마다 Pold20→Pnew20→Pold5→Pnew5, 9회 약 1시간 55분)
+
+| 조건 | 이미지 | 프로필 수정 | 반복 |
+|---|---|---|---|
+| Pold20 | prof-old | 20/s | 3 |
+| Pnew20 | prof-new | 20/s | 3 |
+| Pold5 | prof-old | 5/s | 2 |
+| Pnew5 | prof-new | 5/s | 1 |
+
+**사전 예측** (판정 지표 / 참고 지표)
+
+| 조건 | 판정 지표 | 참고 지표 | 확신 |
+|---|---|---|---|
+| Pold20 | 무관 API SLO **3/3 위반**, 요청 실패율 ≥ 30% | Hikari 사용 10·대기 ≥ 100, Tomcat 200 도달. 덤프 5회 중 **3회 이상**에서 `ProfileBudgetPlanTrigger` 경유 Hikari 대기 ≥ 5. 커넥션 타임아웃 로그 ≥ 100 | 중간 (근거는 탐색 1의 덤프 1회뿐) |
+| Pnew20 | 무관 API SLO **3/3 통과**, 요청 실패율 < 1% | 프로필 수정 200·중앙값 < 200ms, 덤프의 `ProfileBudgetPlanTrigger` 경유 대기 0, 커넥션 타임아웃 로그 0, Hikari 대기 최대 ≤ 20 | 판정 중간, 대기 상한은 낮음 |
+| Pold5 | 무관 API SLO **2/2 통과** | 트리거 경유 대기 0~2 | 낮음 (교착이 시작되는 수정 빈도를 모른다) |
+| Pnew5 | SLO 통과 | 트리거 경유 대기 0 | 중간 |
+
+**해석 규칙(미리)**
+- Pold20 위반 + 덤프에 트리거 경유 대기 + Pnew20 통과 → 결함과 수정 모두 지지.
+- Pold20 통과 → 탐색 1을 재현하지 못한 것. 결함을 단정하지 않고 "재현 안 됨"으로 적는다(수정은 테스트 근거만 남는다).
+- Pold20 위반인데 덤프에 트리거 경유 대기가 거의 없음 → 다른 원인(프로필 수정 자체 부하 등). Pnew20도 위반이면 수정 효과 없음.
+- Pold5 위반 → 교착이 5/s에서도 생긴다(예측 빗나감, 그대로 적는다). Pold5 통과 → 교착이 시작되는 빈도는 5~20/s 사이(이 실험으로는 더 좁히지 않는다).
+
+**한계(미리)**: 합성 부하·한 대 PC, 반복 1~3회. 프로필 수정 20/s는 실제 사용(가입 직후 한 번, 가끔 수정)보다 훨씬 높다. **실제 서비스에서 일어날 가능성은 낮다**고 본다. 덤프는 5개 시점 표본. AI 가짜 서버는 정상이라 AI 대기열 거부 경로(`markFailed`)는 재지 않는다.

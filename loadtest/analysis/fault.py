@@ -27,14 +27,16 @@ def main(dirs):
         first200 = next((int(t - a) for t, v in tom if v >= 200), None)
         km = json.load(open(os.path.join(d, "k6-summary.json"), encoding="utf-8"))["metrics"]
         params = open(os.path.join(d, "params.txt")).read()
-        tgt = "fault_kakao_login" if "fault=kakao" in params else "fault_mail_reset" if "fault=mail" in params else "fault_ai_health"
+        tgt = ("fault_kakao_login" if "fault=kakao" in params else "fault_mail_reset" if "fault=mail" in params
+               else "fault_profile_update" if "fault=profile" in params else "fault_ai_health")
         fk = km.get("http_req_duration{name:%s}" % tgt, {})
         fv = fk.get("values", fk)
         try:
             st = json.load(open(os.path.join(d, "stub-stats.json")))["max_inflight"]
         except Exception:
             st = "-"
-        uri = {"fault_kakao_login": "oauth2/kakao", "fault_mail_reset": "password-reset/send"}.get(tgt, "budget-plan/health")
+        uri = {"fault_kakao_login": "oauth2/kakao", "fault_mail_reset": "password-reset/send",
+               "fault_profile_update": "me/profile"}.get(tgt, "budget-plan/health")
         sc = S._get("query", {"query": f'sum by (status) (increase(http_server_requests_seconds_count{{uri=~".*{uri}"}}[{b - a}s]))', "time": b})
         codes = " ".join(f"{x['metric'].get('status')}:{round(float(x['value'][1]))}" for x in sc if float(x['value'][1]) >= 0.5)
         print(f"| {r.name} | {w['사용자p99']:.0f} | {w['요청실패%']:.1f} | {w['SLO']} | {max(v for _, v in tom):.0f} | "
