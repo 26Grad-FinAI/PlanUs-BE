@@ -27,7 +27,9 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 인증 비즈니스 로직. 회원가입·로그인 처리 및 JWT 발급을 담당한다. */
 @Service
@@ -49,6 +51,7 @@ public class AuthService {
     private final JwtProvider jwtProvider;
     private final EntityManager entityManager;
     private final MailService mailService;
+    private final PlatformTransactionManager transactionManager;
 
     /**
      * 회원가입을 처리한다.
@@ -176,12 +179,19 @@ public class AuthService {
      *
      * @param request 이메일 주소
      */
-    @Transactional
+    // 측정용 변형(#188 15-17 Mtx, 머지하지 않음): DB 작업만 트랜잭션으로 묶고 메일은 트랜잭션 밖에서 동기로 보낸다.
     public void sendPasswordResetCode(PasswordResetSendRequest request) {
+        String code = new TransactionTemplate(transactionManager).execute(status -> issueResetCode(request));
+        if (code != null) {
+            mailService.sendVerificationCode(request.email(), code);
+        }
+    }
+
+    private String issueResetCode(PasswordResetSendRequest request) {
         Optional<UserAccount> foundUser = userAccountRepository.findByEmail(request.email());
 
         if (foundUser.isEmpty() || foundUser.get().getProvider() != AuthProvider.LOCAL) {
-            return;
+            return null;
         }
 
         passwordResetCodeRepository.deleteByEmail(request.email());
@@ -193,8 +203,7 @@ public class AuthService {
                 .expiresAt(LocalDateTime.now().plusMinutes(RESET_CODE_EXPIRY_MINUTES))
                 .build();
         passwordResetCodeRepository.save(resetCode);
-
-        mailService.sendVerificationCode(request.email(), code);
+        return code;
     }
 
     /**
