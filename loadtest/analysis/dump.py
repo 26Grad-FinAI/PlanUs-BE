@@ -8,7 +8,8 @@ SIG = os.environ.get('SIG', 'UserAccountPersister')
 
 def dumps(text):
     parts = re.split(r'\n(?=Full thread dump)', text)
-    return [p for p in parts if p.startswith('Full thread dump')]
+    # 덤프는 'JNI global refs' 줄에서 끝난다. 그 뒤의 앱 로그(예외 스택)까지 마지막 스레드로 세지 않게 자른다 (15-20절).
+    return [p.split('\nJNI global refs')[0] for p in parts if p.startswith('Full thread dump')]
 
 def threads(dump):
     return re.split(r'\n\n(?="[^"\n]+" )', dump)

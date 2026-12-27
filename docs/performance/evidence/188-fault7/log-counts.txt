@@ -1,0 +1,10 @@
+ab-f7-Pnew20-1: 기동=1 커넥션타임아웃=0 트리거실패=0 AI제출거부=0 트리거생략=1 TransactionTemplate프레임=1
+ab-f7-Pnew20-2: 기동=1 커넥션타임아웃=0 트리거실패=0 AI제출거부=0 트리거생략=2 TransactionTemplate프레임=1
+ab-f7-Pnew20-3: 기동=1 커넥션타임아웃=0 트리거실패=0 AI제출거부=0 트리거생략=0 TransactionTemplate프레임=0
+ab-f7-Pnew5-1: 기동=1 커넥션타임아웃=0 트리거실패=0 AI제출거부=0 트리거생략=0 TransactionTemplate프레임=0
+ab-f7-Pold20-1: 기동=1 커넥션타임아웃=4254 트리거실패=72 AI제출거부=0 트리거생략=0 TransactionTemplate프레임=0
+ab-f7-Pold20-2: 기동=1 커넥션타임아웃=4560 트리거실패=75 AI제출거부=0 트리거생략=0 TransactionTemplate프레임=0
+ab-f7-Pold20-2.invalid1: 기동=1 커넥션타임아웃=0 트리거실패=0 AI제출거부=0 트리거생략=2 TransactionTemplate프레임=0
+ab-f7-Pold20-3: 기동=2 커넥션타임아웃=0 트리거실패=0 AI제출거부=5 트리거생략=4 TransactionTemplate프레임=0
+ab-f7-Pold5-1: 기동=1 커넥션타임아웃=0 트리거실패=0 AI제출거부=0 트리거생략=0 TransactionTemplate프레임=0
+ab-f7-Pold5-2: 기동=1 커넥션타임아웃=0 트리거실패=0 AI제출거부=0 트리거생략=0 TransactionTemplate프레임=0
