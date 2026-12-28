@@ -65,5 +65,15 @@ E3() {
   done
 }
 
+E4() {  # 15-29 회귀 확인: 현재 코드(osiv-off 이미지, #208·#209 수정 포함) + OSIV 끔을 E2·E3과 같은 장애 조건에서. 각 2회
+  local img=planus-loadtest-app:osiv-off
+  local fb="FAULT_TARGET=profile FAULT_MODE=delay FAULT_DELAY=30 FAULT_RATE=20 FAULT_BURST=40 FAULT_BURST_AT_S=100"
+  local fm="FAULT_TARGET=mail FAULT_MODE=delay FAULT_DELAY=120 FAULT_RATE=2"
+  for i in ${ROUNDS:-1 2}; do
+    run E3 cur-burst-off "$img" "$OFF" "$i" RATE=60 $fb   # E3과 같은 덤프 시각
+    run E2 cur-mail-off "$img" "$OFF" "$i" RATE=60 $fm
+  done
+}
+
 for e in ${EXP:-E1 E2 E3}; do "$e" </dev/null; done
 echo BATCH-DONE
