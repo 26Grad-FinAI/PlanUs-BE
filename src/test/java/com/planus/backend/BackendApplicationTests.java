@@ -26,6 +26,7 @@ class BackendApplicationTests {
      */
     @Test
     void openInViewIsDisabled() {
-        assertThat(context.getBeanNamesForType(OpenEntityManagerInViewInterceptor.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(OpenEntityManagerInViewInterceptor.class))
+                .isEmpty();
     }
 }
