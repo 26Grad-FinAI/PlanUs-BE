@@ -105,6 +105,21 @@ tasks.register('judge', JavaExec) {
 			.collect { "${it}=${project.property(it)}".toString() }
 }
 
+// 실제 생성 평가 (#201) — 합성 시나리오로 운영 렌더러와 LLM을 돌리고(run) 기준선과 비교(compare). docs/ai-feedback/eval-generation.md
+// 예: ANTHROPIC_API_KEY=... ./gradlew llmEval -Pcmd=run -Pout=build/reports/eval/generation.json
+tasks.register('llmEval', JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.planus.backend.domain.aifeedback.llm.LlmEval'
+	workingDir = projectDir
+	javaLauncher = javaToolchains.launcherFor(java.toolchain)
+	// -P로 넘긴 값만 읽는다. project.hasProperty('base')는 Gradle의 base 확장도 찾아서, 기준선 없이 비교하면
+	// "extension 'base'"를 파일 경로로 넘겼다 (#201 첫 CI 실행)
+	def given = gradle.startParameter.projectProperties
+	args = ['cmd', 'out', 'repeat', 'cap', 'base', 'current', 'aa']
+			.findAll { given.containsKey(it) }
+			.collect { "${it}=${given[it]}".toString() }
+}
+
 spotless {
 	java {
 		palantirJavaFormat('2.57.0')
