@@ -31,20 +31,20 @@ const JWT_SECRET = __ENV.JWT_SECRET || 'loadtest-only-secret-key-at-least-32-byt
 const sessions = new Counter('planus_sessions');
 const abandoned = new Counter('planus_sessions_abandoned');
 const ENDPOINTS = ['home_summary', 'home_calendar', 'home_recent', 'home_daily', 'expense_create',
-  'report_monthly', 'stats_monthly', 'feedback_latest', 'fault_kakao_login', 'fault_ai_health'];
+  'report_monthly', 'stats_monthly', 'feedback_latest', 'fault_kakao_login', 'fault_ai_health', 'fault_mail_reset'];
 
 // 외부 의존성 장애 주입 (#188). FAULT_TARGET 이 있을 때만 켜진다. 기본(빈 값)은 기존 측정과 같다.
 //  - 가짜 외부 서버(loadtest/fault/stub.py)의 모드를 FAULT_START_S 초에 FAULT_MODE 로 바꾸고,
 //    같은 때부터 FAULT_DURATION_S 초 동안 장애 대상 API 를 FAULT_RATE/s 로 부른다. 통제 실행은 FAULT_MODE=ok.
 //  - 장애 요청의 name 태그는 fault_* 라 분석(stages.py)에서 '무관한 API' 지표에서 빠진다.
-const FAULT_TARGET = __ENV.FAULT_TARGET || ''; // '' | kakao | aihealth
+const FAULT_TARGET = __ENV.FAULT_TARGET || ''; // '' | kakao | aihealth | mail
 const FAULT_MODE = __ENV.FAULT_MODE || 'ok'; // ok | delay | error500 | drop
 const FAULT_DELAY = __ENV.FAULT_DELAY || '30';
 const FAULT_RATE = parseInt(__ENV.FAULT_RATE || '5', 10);
 const FAULT_START_S = parseInt(__ENV.FAULT_START_S || '60', 10);
 const FAULT_DURATION_S = parseInt(__ENV.FAULT_DURATION_S || '240', 10);
 const STUB = __ENV.STUB_URL || 'http://stub:8099';
-const FAULT_NAME = FAULT_TARGET === 'kakao' ? 'fault_kakao_login' : 'fault_ai_health';
+const FAULT_NAME = { kakao: 'fault_kakao_login', mail: 'fault_mail_reset' }[FAULT_TARGET] || 'fault_ai_health';
 
 // maxVUs 산정 (Little의 법칙: 동시 VU = 도착률 × 세션 시간)
 //  - 세션 = 순차 단계(홈 묶음 1 + 일별·등록·리포트·통계·피드백 최대 5) + 쉬는 시간(최대 3+3+1+5+3 = 15초).
@@ -228,6 +228,11 @@ export function faultCall() {
   const tags = { name: FAULT_NAME };
   if (FAULT_TARGET === 'kakao') {
     http.post(`${BASE}/api/auth/oauth2/kakao`, JSON.stringify({ idToken: `fault-token-${Math.floor(Math.random() * 1000)}` }),
+      { headers: { 'Content-Type': 'application/json' }, tags, timeout: '40s' });
+  } else if (FAULT_TARGET === 'mail') {
+    // 비밀번호 재설정 코드 발송(인증 불필요). seed.sql 의 LOCAL 사용자 이메일 lt{n}@loadtest.planus
+    const n = 1 + Math.floor(Math.random() * USERS);
+    http.post(`${BASE}/api/auth/password-reset/send`, JSON.stringify({ email: `lt${n}@loadtest.planus` }),
       { headers: { 'Content-Type': 'application/json' }, tags, timeout: '40s' });
   } else {
     const userId = 1 + Math.floor(Math.random() * USERS);

@@ -25,11 +25,16 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 인증 비즈니스 로직. 회원가입·로그인 처리 및 JWT 발급을 담당한다. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -194,7 +199,32 @@ public class AuthService {
                 .build();
         passwordResetCodeRepository.save(resetCode);
 
-        mailService.sendVerificationCode(request.email(), code);
+        // 메일은 커밋 뒤 메일 전용 스레드에서 보낸다 (#188). 요청 스레드에서 SMTP 를 기다리면, 트랜잭션 밖이라도
+        // open-in-view 의 EntityManager 가 요청 끝까지 쥐는 DB 커넥션과 Tomcat 스레드를 SMTP 응답까지 붙잡는다.
+        String email = request.email();
+        runAfterCommit(() -> submitResetMail(email, code));
+    }
+
+    private void submitResetMail(String email, String code) {
+        try {
+            mailService.sendVerificationCodeAsync(email, code);
+        } catch (TaskRejectedException e) {
+            // 메일 풀이 가득 찼다(SMTP 장애 등). 응답은 그대로 두고 로그만 남긴다: 사용자는 다시 요청할 수 있다.
+            log.warn("비밀번호 재설정 메일 제출 거부(메일 풀 포화)");
+        }
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     /**

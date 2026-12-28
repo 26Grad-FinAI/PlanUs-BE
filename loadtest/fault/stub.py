@@ -7,12 +7,16 @@
   GET  /admin/stats                                        {mode, delay, calls, inflight, max_inflight}
 모드: ok 즉시 응답 / delay 지연 후 정상 응답 / error500 즉시 500 / drop 응답 없이 연결을 끊는다.
 inflight 는 앱이 이 서버에 동시에 걸어 둔 호출 수라서, 앱이 외부 호출을 얼마나 오래 붙잡는지 서버 쪽에서 본 값이다.
+
+SMTP(포트 1025, 비밀번호 재설정 메일)도 같은 모드를 따른다: ok 정상 대화 / delay 인사말(220) 전에 잔다 /
+error500 554 로 거절 / drop 연결을 바로 끊는다. STARTTLS·AUTH 는 광고하지 않는다(부하 테스트 프로필은 쓰지 않는다).
 """
 import json
 import os
 import threading
 import time
 import zlib
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -91,5 +95,58 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = _serve
 
 
+class SmtpHandler(socketserver.StreamRequestHandler):
+    """최소 SMTP 서버. 메일은 버린다."""
+
+    def _w(self, line):
+        self.wfile.write((line + "\r\n").encode())
+        self.wfile.flush()
+
+    def handle(self):
+        with LOCK:
+            STATE["calls"] += 1
+            STATE["inflight"] += 1
+            STATE["max_inflight"] = max(STATE["max_inflight"], STATE["inflight"])
+            mode, delay = STATE["mode"], STATE["delay"]
+        try:
+            if mode == "drop":
+                return
+            if mode == "error500":
+                return self._w("554 injected")
+            if mode == "delay":
+                time.sleep(delay)
+            self._w("220 stub ESMTP")
+            while True:
+                raw = self.rfile.readline()
+                if not raw:
+                    return
+                cmd = raw.decode(errors="replace").strip().upper()
+                if cmd.startswith(("EHLO", "HELO")):
+                    self._w("250 stub")
+                elif cmd == "DATA":
+                    self._w("354 end with .")
+                    while True:
+                        line = self.rfile.readline()
+                        if not line or line in (b".\r\n", b".\n"):
+                            break
+                    self._w("250 queued")
+                elif cmd.startswith("QUIT"):
+                    return self._w("221 bye")
+                else:
+                    self._w("250 ok")
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass  # 앱이 타임아웃으로 먼저 끊었다
+        finally:
+            with LOCK:
+                STATE["inflight"] -= 1
+
+
+class ThreadingSmtp(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 if __name__ == "__main__":
+    smtp = ThreadingSmtp(("0.0.0.0", int(os.environ.get("SMTP_PORT", "1025"))), SmtpHandler)
+    threading.Thread(target=smtp.serve_forever, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8099"))), Handler).serve_forever()

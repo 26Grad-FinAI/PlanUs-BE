@@ -27,4 +27,22 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 메일 발송 전용 스레드풀 (#188). 요청 스레드가 SMTP 응답을 기다리면, open-in-view 로 요청 끝까지 붙잡힌 DB 커넥션과
+     * Tomcat 스레드를 함께 잡는다. 풀이 차면 제출을 거부한다(호출부가 로그만 남긴다).
+     */
+    @Bean("mailExecutor")
+    public Executor mailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("mail-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        executor.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
 }
