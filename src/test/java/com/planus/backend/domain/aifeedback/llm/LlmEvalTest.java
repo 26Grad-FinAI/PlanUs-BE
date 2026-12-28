@@ -31,17 +31,18 @@ class LlmEvalTest {
     private static final Rule CALIBRATED = new Rule(true, 5, 5, 5, 0.1, 3, 15, "");
     private static final Rule UNCALIBRATED = new Rule(false, 5, 5, 5, 0.1, 3, 15, "");
 
-    /** 요청마다 {@code reply}의 문장을 돌려주는 가짜 Messages API. */
+    /** 요청마다 {@code reply}의 문장을 돌려주는 가짜 Messages API. {@code reply}가 null이면 그 요청만 401로 답한다. */
     private static Result runAgainstFake(int status, Function<JsonNode, String> reply, int repeat, int cap)
             throws Exception {
         HttpServer fake = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         fake.createContext("/v1/messages", ex -> {
             JsonNode req = LlmEval.MAPPER.readTree(ex.getRequestBody());
             assertThat(ex.getRequestHeaders().getFirst("x-api-key")).isEqualTo("test-key");
+            String text = reply.apply(req);
             byte[] body = LlmEval.MAPPER.writeValueAsBytes(Map.of(
-                    "content", List.of(Map.of("type", "text", "text", reply.apply(req))),
+                    "content", List.of(Map.of("type", "text", "text", text == null ? "" : text)),
                     "usage", Map.of("input_tokens", 1000, "output_tokens", 100)));
-            ex.sendResponseHeaders(status, body.length);
+            ex.sendResponseHeaders(text == null ? 401 : status, body.length);
             ex.getResponseBody().write(body);
             ex.close();
         });
@@ -175,6 +176,37 @@ class LlmEvalTest {
         assertThat(r.scenarios()).allSatisfy(s -> assertThat(s.renders())
                 .allSatisfy(x -> assertThat(x.outcome()).isEqualTo(Outcome.ERROR)));
         assertThat(LlmEval.errorRate(r)).isEqualTo(1);
+        assertThat(LlmEval.baselineProblem(r, CALIBRATED)).contains("API 오류 100%");
+        assertThat(LlmEval.report(null, r, CALIBRATED, false)).contains("판정에 쓸 수 없습니다");
+    }
+
+    @Test
+    @DisplayName("거절된 뒤 API 오류가 나면 보정이나 폴백이 아니라 오류로 센다")
+    void errorAfterRejectionIsError() throws Exception {
+        // 첫 응답은 숫자 검사에 걸리고, 재시도는 401. 월말에는 첫 문장 보정 경로가 없다 (CodeRabbit)
+        Result r =
+                runAgainstFake(200, req -> isRetry(req) ? null : "이번 달은 9,999,999원을 썼어요. 다음 달엔 식대 지출부터 줄여봐요.", 1, 200);
+        assertThat(r.scenarios()).allSatisfy(s -> assertThat(s.renders())
+                .allSatisfy(x -> assertThat(x.outcome()).isEqualTo(Outcome.ERROR)));
+        assertThat(LlmEval.baselineProblem(r, CALIBRATED)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("기준선 자격 — 상한에 걸리거나 오류가 많으면 저장하지 않는다")
+    void baselineProblem() {
+        assertThat(LlmEval.baselineProblem(result(0, Outcome.FIRST_PASS), CALIBRATED))
+                .isNull();
+        assertThat(LlmEval.baselineProblem(result(3, Outcome.ERROR), CALIBRATED))
+                .contains("API 오류 13%");
+        assertThat(LlmEval.baselineProblem(result(2, Outcome.ERROR), CALIBRATED))
+                .isNull(); // 8% ≤ 10%
+    }
+
+    @Test
+    @DisplayName("중계 서버 주소 — IPv6는 대괄호로 감싼다")
+    void proxyUrl() throws Exception {
+        assertThat(LlmEvalProxy.url(InetAddress.getByName("127.0.0.1"), 8080)).isEqualTo("http://127.0.0.1:8080");
+        assertThat(LlmEvalProxy.url(InetAddress.getByName("::1"), 8080)).isEqualTo("http://[0:0:0:0:0:0:0:1]:8080");
     }
 
     // ── 비교 규칙 ──

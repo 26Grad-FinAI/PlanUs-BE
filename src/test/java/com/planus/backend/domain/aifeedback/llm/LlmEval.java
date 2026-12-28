@@ -148,9 +148,9 @@ public final class LlmEval {
     public static void main(String[] args) throws Exception {
         Map<String, String> a = new HashMap<>();
         for (String s : args) a.put(s.substring(0, s.indexOf('=')), s.substring(s.indexOf('=') + 1));
-        Path out = Path.of(require(a, "out"));
         switch (require(a, "cmd")) {
             case "run" -> {
+                Path out = Path.of(require(a, "out"));
                 String key = System.getenv("ANTHROPIC_API_KEY");
                 if (key == null || key.isBlank()) throw new IllegalStateException("ANTHROPIC_API_KEY 환경변수가 필요합니다");
                 Result r = run(
@@ -164,13 +164,23 @@ public final class LlmEval {
                     throw new IllegalStateException("유효한 렌더가 하나도 없습니다 — API 키·크레딧·호출 상한을 확인하세요");
             }
             case "compare" -> {
+                Path out = Path.of(require(a, "out"));
                 Result base = a.containsKey("base") ? readResult(Path.of(a.get("base"))) : null;
                 Result current = readResult(Path.of(require(a, "current")));
                 String md = report(base, current, rule(), Boolean.parseBoolean(a.get("aa")));
                 write(out, md);
                 System.out.println(md);
             }
-            default -> throw new IllegalArgumentException("cmd는 run 또는 compare: " + a.get("cmd"));
+            case "check" -> {
+                // 기준선으로 저장해도 되는지. 못 쓰면 0이 아닌 값으로 끝나 워크플로가 저장하지 않는다
+                String problem = baselineProblem(readResult(Path.of(require(a, "current"))), rule());
+                if (problem != null) {
+                    System.out.println("기준선으로 쓸 수 없음: " + problem);
+                    System.exit(1);
+                }
+                System.out.println("기준선으로 쓸 수 있음");
+            }
+            default -> throw new IllegalArgumentException("cmd는 run, compare, check: " + a.get("cmd"));
         }
     }
 
@@ -209,6 +219,7 @@ public final class LlmEval {
     private record Job(
             String id,
             String risk,
+            boolean monthEnd,
             String contextHash,
             Function<FeedbackRenderer, String> render,
             Function<FeedbackRenderer, Function<String, String>> check) {}
@@ -288,6 +299,7 @@ public final class LlmEval {
             jobs.add(new Job(
                     s.id(),
                     s.risk(),
+                    false,
                     hash(MAPPER.writeValueAsString(s.context())),
                     r -> r.render(c).text(),
                     // 렌더러와 같이, 행동 문장을 코드가 붙이는 주는 앞 두 문장만 검사한다 (#146)
@@ -299,6 +311,7 @@ public final class LlmEval {
             jobs.add(new Job(
                     s.id(),
                     s.risk(),
+                    true,
                     hash(MAPPER.writeValueAsString(s.context())),
                     r -> r.renderMonthEnd(c).text(),
                     r -> t -> r.monthEndFailure(t, c)));
@@ -308,10 +321,18 @@ public final class LlmEval {
 
     private static Render renderOnce(Job job, LlmClient client, Map<String, String> prompts) {
         List<String> responses = new ArrayList<>();
+        boolean[] failed = {false}; // API 오류나 빈 응답이 한 번이라도 있었는지
         LlmRenderMeter meter = new LlmRenderMeter();
         LlmClient recording = meter.wrap((system, user) -> {
             prompts.putIfAbsent(job.id(), hash(system + "\n" + user)); // 첫 시도의 프롬프트 (재시도에는 거절 이유가 붙는다)
-            String out = client.complete(system, user);
+            String out;
+            try {
+                out = client.complete(system, user);
+            } catch (RuntimeException e) {
+                failed[0] = true;
+                throw e;
+            }
+            if (out == null || out.isBlank()) failed[0] = true;
             responses.add(out);
             return out;
         });
@@ -320,11 +341,13 @@ public final class LlmEval {
         String text = job.render().apply(renderer);
         meter.end(text, job.id());
 
+        // 계측기의 첫 문장 보정은 문장 끝이 같은지로만 본다. 템플릿의 끝이 거절된 응답의 끝과 같으면 오류·폴백도 보정으로 센다 (CodeRabbit).
+        // 그래서 통과가 아니면 API 오류를 먼저 보고, 보정은 그 경로가 있는 주간에만 인정한다
         Outcome outcome;
-        if (meter.fallbackError() > 0) outcome = Outcome.ERROR;
-        else if (meter.passedAt(1) > 0) outcome = Outcome.FIRST_PASS;
+        if (meter.passedAt(1) > 0) outcome = Outcome.FIRST_PASS;
         else if (meter.llmTextUsed() > 0) outcome = Outcome.RETRY_PASS;
-        else if (meter.firstSentenceCorrected() > 0) outcome = Outcome.CORRECTED;
+        else if (failed[0] || meter.fallbackError() > 0) outcome = Outcome.ERROR;
+        else if (!job.monthEnd() && meter.firstSentenceCorrected() > 0) outcome = Outcome.CORRECTED;
         else outcome = Outcome.FALLBACK;
 
         Function<String, String> check = job.check().apply(renderer);
@@ -405,6 +428,15 @@ public final class LlmEval {
         return higherIsBetter ? d.highPp() < 0 && -d.meanPp() > minPp : d.lowPp() > 0 && d.meanPp() > minPp;
     }
 
+    /** 판정에 쓸 수 없는 결과인 이유, 쓸 수 있으면 null. 불완전한 결과가 기준선이 되면 이후 PR 비교가 모두 판정 불가가 된다 (CodeRabbit). */
+    static String baselineProblem(Result r, Rule rule) {
+        List<String> p = new ArrayList<>();
+        if (r.skippedRenders() > 0) p.add("호출 상한으로 못 돌린 렌더 " + r.skippedRenders() + "개");
+        if (errorRate(r) > rule.maxErrorRate())
+            p.add(String.format("API 오류 %.0f%% (허용 %.0f%%)", errorRate(r) * 100, rule.maxErrorRate() * 100));
+        return p.isEmpty() ? null : String.join(", ", p);
+    }
+
     static double errorRate(Result r) {
         long all = r.scenarios().stream().mapToLong(s -> s.renders().size()).sum();
         long err = r.scenarios().stream()
@@ -418,7 +450,11 @@ public final class LlmEval {
     static String report(Result base, Result cur, Rule rule, boolean aa) {
         StringBuilder sb = new StringBuilder("## LLM 생성 평가 (#201)" + (aa ? " — A/A" : "") + "\n\n");
         if (base == null) {
-            sb.append("기준선이 아직 없어 현재 값만 보여줍니다.\n\n").append(summary(cur));
+            sb.append("기준선이 아직 없어 현재 값만 보여줍니다.\n\n");
+            String problem = baselineProblem(cur, rule);
+            if (problem != null)
+                sb.append("⚠️ **이 결과는 판정에 쓸 수 없습니다**: ").append(problem).append("\n\n");
+            sb.append(summary(cur));
             return sb.append(rejections(null, cur)).append(notPassed(cur)).toString();
         }
 

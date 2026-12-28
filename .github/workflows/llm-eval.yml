@@ -101,8 +101,12 @@ jobs:
             reason="저장소 Secrets에 ANTHROPIC_API_KEY가 없어 생성 평가를 건너뛰었습니다."
           elif [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ -f "$OUT/baseline.json" ]; then
             base="$(jq -r .commit "$OUT/baseline.json")"
+            # 판정에 못 쓰는 기준선(상한에 걸림, API 오류가 허용치 초과)이면 코드가 그대로여도 다시 잰다 (CodeRabbit)
+            max_err="$(jq -r .maxErrorRate src/test/resources/eval/generation/rule.json)"
+            usable="$(jq --argjson max "$max_err" '[.scenarios[].renders[]] as $r
+              | (.skippedRenders == 0) and (($r | map(select(.outcome == "ERROR")) | length) <= $max * ($r | length))' "$OUT/baseline.json")"
             # shellcheck disable=SC2086
-            if git cat-file -e "$base^{commit}" 2>/dev/null && git diff --quiet "$base" HEAD -- $EVAL_PATHS; then
+            if [ "$usable" = "true" ] && git cat-file -e "$base^{commit}" 2>/dev/null && git diff --quiet "$base" HEAD -- $EVAL_PATHS; then
               run=false
               reason="기준선($base) 이후 평가 대상이 바뀌지 않아 LLM을 부르지 않았습니다."
             fi
@@ -146,6 +150,13 @@ jobs:
           else
             ./gradlew llmEval --no-daemon -Pcmd=compare -Pcurrent="$OUT/generation.json" -Pout="$OUT/generation.md"
           fi
+
+      - name: 기준선 자격 확인
+        id: usable
+        if: ${{ steps.generate.outcome == 'success' }}
+        continue-on-error: true
+        # 상한에 걸렸거나 API 오류가 허용치를 넘은 결과는 기준선으로 저장하지 않는다 (CodeRabbit)
+        run: ./gradlew llmEval --no-daemon -q -Pcmd=check -Pcurrent="$OUT/generation.json"
 
       - name: 리포트 합치기
         if: ${{ !cancelled() }}
@@ -200,7 +211,7 @@ jobs:
           fi
 
       - name: 기준선 저장
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && steps.generate.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && steps.generate.outcome == 'success' && steps.usable.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: llm-eval-baseline

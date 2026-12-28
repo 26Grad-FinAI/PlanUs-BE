@@ -51,8 +51,13 @@ final class LlmEvalProxy implements AutoCloseable {
     }
 
     String baseUrl() {
-        return "http://" + server.getAddress().getAddress().getHostAddress() + ":"
-                + server.getAddress().getPort();
+        return url(server.getAddress().getAddress(), server.getAddress().getPort());
+    }
+
+    /** IPv6 주소는 대괄호로 감싸야 포트와 구분된다 — preferIPv6Addresses면 루프백이 ::1이 된다 (CodeRabbit). */
+    static String url(InetAddress host, int port) {
+        String h = host.getHostAddress();
+        return "http://" + (host instanceof java.net.Inet6Address ? "[" + h + "]" : h) + ":" + port;
     }
 
     private void handle(HttpExchange ex) throws IOException {
