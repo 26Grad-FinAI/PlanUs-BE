@@ -1,0 +1,10 @@
+ab-osiv-mail-on-1: Connection is not available 3420, LazyInitialization 0
+ab-osiv-mail-off-1: Connection is not available 0, LazyInitialization 0
+ab-osiv-mail-off-2: Connection is not available 0, LazyInitialization 0
+ab-osiv-mail-on-2: Connection is not available 3420, LazyInitialization 0
+ab-osiv-on-140-1: LazyInitialization 0, ERROR 0
+ab-osiv-off-140-1: LazyInitialization 0, ERROR 0
+ab-osiv-off-140-2: LazyInitialization 0, ERROR 0
+ab-osiv-on-140-2: LazyInitialization 0, ERROR 0
+ab-osiv-on-140-3: LazyInitialization 0, ERROR 0
+ab-osiv-off-140-3: LazyInitialization 0, ERROR 0
