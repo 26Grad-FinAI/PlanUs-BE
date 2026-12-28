@@ -31,6 +31,11 @@ spring:
           timeout: 5000
           writetimeout: 5000
   jpa:
+    # OSIV 끔 (#210). 켜져 있으면 웹 요청의 첫 DB 커넥션을 트랜잭션이 끝나도 응답이 끝날 때까지 쥔다(DELAYED_ACQUISITION_AND_HOLD).
+    # 그러면 외부 호출을 트랜잭션 밖으로 옮겨도 커넥션이 풀리지 않는다(186-experiment-log §15-18, §15-28 E2).
+    # 트랜잭션 안이나 커밋 직후(afterCommit)에 REQUIRES_NEW로 두 번째 커넥션을 잡는 교착은 OSIV와 무관하다(§15-28 E3).
+    # 엔티티 지연 로딩은 서비스 트랜잭션 안에서 끝내야 한다.
+    open-in-view: false
     hibernate:
       ddl-auto: none          # 스키마는 Flyway가 담당
     properties:
