@@ -35,8 +35,6 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** AI 예산 산출 오케스트레이터. 비동기로 AI 서버를 호출하고 결과를 저장한다. */
 @Service
@@ -59,11 +57,34 @@ public class BudgetPlanService {
     /**
      * 예산 산출을 트리거한다. PENDING 상태의 BudgetPlanRequest를 생성하고 비동기 처리를 시작한다.
      *
+     * <p>이 메서드는 트랜잭션을 열지 않는다. 요청 생성은 {@link #createPendingRequest}의 별도 트랜잭션에서 커밋되고,
+     * 작업 제출과 거부 시 {@code markFailed}는 그 트랜잭션이 끝난 뒤 실행된다. 예전에는 제출을 커밋 직후 단계
+     * ({@code afterCommit})에서 했는데, 그 단계에서는 트랜잭션 자원이 아직 묶여 있어 거부 시 {@code markFailed}
+     * ({@code REQUIRES_NEW})가 커넥션을 쥔 채 두 번째 커넥션을 기다렸다. AI 대기열이 찬 상태에서 요청이 몰리면
+     * 커넥션 풀 전체가 교착될 수 있다 (#188).
+     *
      * @param userId 사용자 ID
      * @throws GeneralException 이미 진행 중인 요청이 있는 경우
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void triggerBudgetPlan(Long userId) {
+        BudgetPlanService self = applicationContext.getBean(BudgetPlanService.class);
+        // 별도 트랜잭션으로 커밋된 뒤 돌아오므로, 비동기 작업이 레코드를 찾지 못하는 일은 없다.
+        LocalDate yearMonth = self.createPendingRequest(userId);
+        try {
+            self.executePlanAsync(userId, yearMonth);
+        } catch (org.springframework.core.task.TaskRejectedException e) {
+            log.error("AI 예산 산출 작업 제출 거부 userId={}", userId, e);
+            self.markFailed(userId, yearMonth, "처리 대기열 초과");
+        }
+    }
+
+    /**
+     * 이번 달 PENDING 요청을 만들어 커밋한다. 진행 중인 요청이 있으면 예외, 15분 넘게 멈춘 요청은 지우고 새로 만든다.
+     *
+     * @return 요청의 대상 월(1일)
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public LocalDate createPendingRequest(Long userId) {
         // 프로필 완료 여부 검증
         UserAccount user = userAccountRepository
                 .findById(userId)
@@ -92,20 +113,7 @@ public class BudgetPlanService {
         BudgetPlanRequest request =
                 BudgetPlanRequest.builder().userId(userId).yearMonth(yearMonth).build();
         budgetPlanRequestRepository.save(request);
-
-        // 트랜잭션 커밋 후 비동기 실행 (커밋 전에 시작하면 레코드를 찾지 못함)
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                BudgetPlanService self = applicationContext.getBean(BudgetPlanService.class);
-                try {
-                    self.executePlanAsync(userId, yearMonth);
-                } catch (org.springframework.core.task.TaskRejectedException e) {
-                    log.error("AI 예산 산출 작업 제출 거부 userId={}", userId, e);
-                    self.markFailed(userId, yearMonth, "처리 대기열 초과");
-                }
-            }
-        });
+        return yearMonth;
     }
 
     /** 비동기로 AI 예산 산출을 실행한다. */

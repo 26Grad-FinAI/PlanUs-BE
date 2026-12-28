@@ -1,0 +1,27 @@
+== ab-f9-Anew-1
+ calls  | total_ms | mean_ms | pct  | rows_per_call |                                                                                q                                                                  
+--------+----------+---------+------+---------------+---------------------------------------------------------------------------------------------------------------------------------------------------
+   8032 |     7006 |    0.87 | 26.6 |             6 | select extract(year from e1_0.expense_date),extract(month from e1_0.expense_date),coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_i
+  18001 |     3402 |    0.19 | 12.9 |            15 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source
+  26919 |     3356 |    0.12 | 12.7 |            11 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source
+  47631 |     3034 |    0.06 | 11.5 |             1 | select coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.type='EXPENSE' and e1_0.expense_date between $2 and $3
+  86680 |     2488 |    0.03 |  9.4 |             1 | select count(*) from "user" ua1_0 where ua1_0.id=$1
+ 163181 |     1410 |    0.01 |  5.3 |             0 | BEGIN READ ONLY
+== ab-f9-OKfix-1
+ calls  | total_ms | mean_ms | pct  | rows_per_call |                                                                                q                                                                  
+--------+----------+---------+------+---------------+---------------------------------------------------------------------------------------------------------------------------------------------------
+   8144 |     7203 |    0.88 | 22.9 |             6 | select extract(year from e1_0.expense_date),extract(month from e1_0.expense_date),coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_i
+   4801 |     3663 |    0.76 | 11.6 |            27 | select extract($4 from e1_0.expense_date),extract($5 from e1_0.expense_date),e1_0.category_id,coalesce(sum(e1_0.amount),$6) from expense e1_0 wher
+  18000 |     3419 |    0.19 | 10.9 |            15 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source
+  26978 |     3374 |    0.13 | 10.7 |            12 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source
+  47816 |     3048 |    0.06 |  9.7 |             1 | select coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.type='EXPENSE' and e1_0.expense_date between $2 and $3
+  86639 |     2469 |    0.03 |  7.8 |             1 | select count(*) from "user" ua1_0 where ua1_0.id=$1
+== ab-f8-Pnew20-2
+ calls  | total_ms | mean_ms | pct  | rows_per_call |                                                                                q                                                                  
+--------+----------+---------+------+---------------+---------------------------------------------------------------------------------------------------------------------------------------------------
+   8103 |     7247 |    0.89 | 22.0 |             6 | select extract(year from e1_0.expense_date),extract(month from e1_0.expense_date),coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_i
+   4800 |     3730 |    0.78 | 11.3 |            27 | select extract($4 from e1_0.expense_date),extract($5 from e1_0.expense_date),e1_0.category_id,coalesce(sum(e1_0.amount),$6) from expense e1_0 wher
+  18001 |     3692 |    0.21 | 11.2 |            15 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source
+  26951 |     3676 |    0.14 | 11.2 |            12 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source
+  47693 |     3080 |    0.06 |  9.4 |             1 | select coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.type='EXPENSE' and e1_0.expense_date between $2 and $3
+  86614 |     2597 |    0.03 |  7.9 |             1 | select count(*) from "user" ua1_0 where ua1_0.id=$1

@@ -31,20 +31,23 @@ const JWT_SECRET = __ENV.JWT_SECRET || 'loadtest-only-secret-key-at-least-32-byt
 const sessions = new Counter('planus_sessions');
 const abandoned = new Counter('planus_sessions_abandoned');
 const ENDPOINTS = ['home_summary', 'home_calendar', 'home_recent', 'home_daily', 'expense_create',
-  'report_monthly', 'stats_monthly', 'feedback_latest', 'fault_kakao_login', 'fault_ai_health', 'fault_mail_reset'];
+  'report_monthly', 'stats_monthly', 'feedback_latest', 'fault_kakao_login', 'fault_ai_health', 'fault_mail_reset', 'fault_profile_update'];
 
 // 외부 의존성 장애 주입 (#188). FAULT_TARGET 이 있을 때만 켜진다. 기본(빈 값)은 기존 측정과 같다.
 //  - 가짜 외부 서버(loadtest/fault/stub.py)의 모드를 FAULT_START_S 초에 FAULT_MODE 로 바꾸고,
 //    같은 때부터 FAULT_DURATION_S 초 동안 장애 대상 API 를 FAULT_RATE/s 로 부른다. 통제 실행은 FAULT_MODE=ok.
 //  - 장애 요청의 name 태그는 fault_* 라 분석(stages.py)에서 '무관한 API' 지표에서 빠진다.
-const FAULT_TARGET = __ENV.FAULT_TARGET || ''; // '' | kakao | aihealth | mail
+const FAULT_TARGET = __ENV.FAULT_TARGET || ''; // '' | kakao | aihealth | mail | profile
 const FAULT_MODE = __ENV.FAULT_MODE || 'ok'; // ok | delay | error500 | drop
 const FAULT_DELAY = __ENV.FAULT_DELAY || '30';
 const FAULT_RATE = parseInt(__ENV.FAULT_RATE || '5', 10);
 const FAULT_START_S = parseInt(__ENV.FAULT_START_S || '60', 10);
 const FAULT_DURATION_S = parseInt(__ENV.FAULT_DURATION_S || '240', 10);
+// 동시 버스트(15-25): FAULT_BURST_AT_S 초에 장애 대상 API 를 FAULT_BURST 개 동시에 한 번씩 부른다. 기본 0 = 버스트 없음(기존 실행과 같다)
+const FAULT_BURST = parseInt(__ENV.FAULT_BURST || '0', 10);
+const FAULT_BURST_AT_S = parseInt(__ENV.FAULT_BURST_AT_S || '100', 10);
 const STUB = __ENV.STUB_URL || 'http://stub:8099';
-const FAULT_NAME = { kakao: 'fault_kakao_login', mail: 'fault_mail_reset' }[FAULT_TARGET] || 'fault_ai_health';
+const FAULT_NAME = { kakao: 'fault_kakao_login', mail: 'fault_mail_reset', profile: 'fault_profile_update' }[FAULT_TARGET] || 'fault_ai_health';
 
 // maxVUs 산정 (Little의 법칙: 동시 VU = 도착률 × 세션 시간)
 //  - 세션 = 순차 단계(홈 묶음 1 + 일별·등록·리포트·통계·피드백 최대 5) + 쉬는 시간(최대 3+3+1+5+3 = 15초).
@@ -98,6 +101,12 @@ export const options = {
       fault_calls: {
         executor: 'constant-arrival-rate', rate: FAULT_RATE, timeUnit: '1s', duration: `${FAULT_DURATION_S}s`,
         startTime: `${FAULT_START_S}s`, preAllocatedVUs: FAULT_RATE * 45, maxVUs: FAULT_RATE * 90, exec: 'faultCall',
+      },
+    } : {}),
+    ...(FAULT_TARGET && FAULT_BURST > 0 ? {
+      fault_burst: {
+        executor: 'per-vu-iterations', vus: FAULT_BURST, iterations: 1, startTime: `${FAULT_BURST_AT_S}s`,
+        maxDuration: '60s', exec: 'faultCall',
       },
     } : {}),
   },
@@ -234,6 +243,14 @@ export function faultCall() {
     const n = 1 + Math.floor(Math.random() * USERS);
     http.post(`${BASE}/api/auth/password-reset/send`, JSON.stringify({ email: `lt${n}@loadtest.planus` }),
       { headers: { 'Content-Type': 'application/json' }, tags, timeout: '40s' });
+  } else if (FAULT_TARGET === 'profile') {
+    // 프로필 수정. 커밋 뒤 예산 산출 트리거(ProfileBudgetPlanTrigger)가 붙는다. 외부 장애 없이 동시 수정만 본다
+    const userId = 1 + Math.floor(Math.random() * USERS);
+    http.put(`${BASE}/api/users/me/profile`, JSON.stringify({
+      age: 30, gender: 'MALE', monthlyIncome: 3000000,
+      monthlyFixedExpenses: [], monthlySavingsGoal: 500000,
+      employmentStatus: true, homeOwnership: false, selfIntroduction: null,
+    }), { headers: { Authorization: `Bearer ${token(userId)}`, 'Content-Type': 'application/json' }, tags, timeout: '40s' });
   } else {
     const userId = 1 + Math.floor(Math.random() * USERS);
     http.get(`${BASE}/api/budget-plan/health`, { headers: { Authorization: `Bearer ${token(userId)}` }, tags, timeout: '40s' });

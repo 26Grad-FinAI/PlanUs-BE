@@ -31,6 +31,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -109,6 +110,24 @@ class ProfileBudgetPlanTriggerIntegrationTest {
         userService.updateProfile(userId, request(4_000_000L));
 
         assertThat(incomeSeenByTrigger.get()).isEqualTo(4_000_000L);
+    }
+
+    @Test
+    @DisplayName("트리거는 프로필 트랜잭션이 끝난 뒤(활성 트랜잭션 없음)에 실행돼 두 번째 커넥션을 잡지 않는다 (#188 풀 교착)")
+    void saveProfile_triggerRunsWithoutActiveTransaction() {
+        AtomicReference<Boolean> txActiveAtTrigger = new AtomicReference<>();
+        doAnswer(inv -> {
+                    txActiveAtTrigger.set(TransactionSynchronizationManager.isActualTransactionActive());
+                    return null;
+                })
+                .when(budgetPlanService)
+                .triggerBudgetPlan(anyLong());
+
+        userService.saveProfile(userId, request(3_000_000L));
+        userService.updateProfile(userId, request(4_000_000L));
+
+        verify(budgetPlanService, org.mockito.Mockito.times(2)).triggerBudgetPlan(userId);
+        assertThat(txActiveAtTrigger.get()).isFalse();
     }
 
     @Test
