@@ -43,6 +43,9 @@ const FAULT_DELAY = __ENV.FAULT_DELAY || '30';
 const FAULT_RATE = parseInt(__ENV.FAULT_RATE || '5', 10);
 const FAULT_START_S = parseInt(__ENV.FAULT_START_S || '60', 10);
 const FAULT_DURATION_S = parseInt(__ENV.FAULT_DURATION_S || '240', 10);
+// 동시 버스트(15-25): FAULT_BURST_AT_S 초에 장애 대상 API 를 FAULT_BURST 개 동시에 한 번씩 부른다. 기본 0 = 버스트 없음(기존 실행과 같다)
+const FAULT_BURST = parseInt(__ENV.FAULT_BURST || '0', 10);
+const FAULT_BURST_AT_S = parseInt(__ENV.FAULT_BURST_AT_S || '100', 10);
 const STUB = __ENV.STUB_URL || 'http://stub:8099';
 const FAULT_NAME = { kakao: 'fault_kakao_login', mail: 'fault_mail_reset', profile: 'fault_profile_update' }[FAULT_TARGET] || 'fault_ai_health';
 
@@ -98,6 +101,12 @@ export const options = {
       fault_calls: {
         executor: 'constant-arrival-rate', rate: FAULT_RATE, timeUnit: '1s', duration: `${FAULT_DURATION_S}s`,
         startTime: `${FAULT_START_S}s`, preAllocatedVUs: FAULT_RATE * 45, maxVUs: FAULT_RATE * 90, exec: 'faultCall',
+      },
+    } : {}),
+    ...(FAULT_TARGET && FAULT_BURST > 0 ? {
+      fault_burst: {
+        executor: 'per-vu-iterations', vus: FAULT_BURST, iterations: 1, startTime: `${FAULT_BURST_AT_S}s`,
+        maxDuration: '60s', exec: 'faultCall',
       },
     } : {}),
   },
