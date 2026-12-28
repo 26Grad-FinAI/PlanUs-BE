@@ -31,6 +31,10 @@ spring:
           timeout: 5000
           writetimeout: 5000
   jpa:
+    # OSIV 끔 (#210). 켜져 있으면 웹 요청의 첫 DB 커넥션을 응답이 끝날 때까지 쥔다(DELAYED_ACQUISITION_AND_HOLD).
+    # 그 상태에서 REQUIRES_NEW·외부 호출을 기다리면 동시 요청 10개로 풀(10)이 교착된다 (#188 §15-18·§15-26).
+    # 엔티티 지연 로딩은 서비스 트랜잭션 안에서 끝내야 한다.
+    open-in-view: false
     hibernate:
       ddl-auto: none          # 스키마는 Flyway가 담당
     properties:
