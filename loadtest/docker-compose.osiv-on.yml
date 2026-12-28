@@ -1,0 +1,5 @@
+# #210 OSIV 켬 조건. 같은 이미지에서 이 값만 바꿔 잰다 (run.sh 의 세 번째 인자로 넘긴다).
+services:
+  app:
+    environment:
+      SPRING_JPA_OPEN_IN_VIEW: "true"
