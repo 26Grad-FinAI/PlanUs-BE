@@ -209,6 +209,14 @@ class LlmEvalTest {
         assertThat(LlmEvalProxy.url(InetAddress.getByName("::1"), 8080)).isEqualTo("http://[0:0:0:0:0:0:0:1]:8080");
     }
 
+    @Test
+    void contextHashIgnoresLineSeparator() throws Exception {
+        // CI(Linux)에서 잰 기준선(0e02da9)에 적힌 해시. Windows에서도 같아야 로컬 결과를 CI 기준선과 비교할 수 있다
+        LlmEval.ScenarioFile file = LlmEval.scenarios();
+        assertThat(LlmEval.contextHash(file.weekly().get(0).context())).isEqualTo("12ed91cb1964");
+        assertThat(LlmEval.contextHash(file.monthEnd().get(0).context())).isEqualTo("b2bcf3158683");
+    }
+
     // ── 비교 규칙 ──
 
     /** 시나리오 24개 × 3회. {@code failing}개 시나리오는 3회 모두 {@code outcome}, 나머지는 1차 통과. */

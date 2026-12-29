@@ -300,7 +300,7 @@ public final class LlmEval {
                     s.id(),
                     s.risk(),
                     false,
-                    hash(MAPPER.writeValueAsString(s.context())),
+                    contextHash(s.context()),
                     r -> r.render(c).text(),
                     // 렌더러와 같이, 행동 문장을 코드가 붙이는 주는 앞 두 문장만 검사한다 (#146)
                     r -> t -> r.firstFailure(
@@ -312,7 +312,7 @@ public final class LlmEval {
                     s.id(),
                     s.risk(),
                     true,
-                    hash(MAPPER.writeValueAsString(s.context())),
+                    contextHash(s.context()),
                     r -> r.renderMonthEnd(c).text(),
                     r -> t -> r.monthEndFailure(t, c)));
         }
@@ -654,6 +654,14 @@ public final class LlmEval {
 
     private static long percentile(List<Long> sorted, double p) {
         return sorted.isEmpty() ? 0 : sorted.get((int) Math.ceil(p * sorted.size()) - 1);
+    }
+
+    /**
+     * 시나리오 재료의 해시. 들여쓴 JSON은 OS 줄바꿈을 쓰므로 LF로 맞춘다. 맞추지 않으면 Windows에서 잰 결과와
+     * CI(Linux) 기준선의 해시가 모두 달라 비교할 시나리오가 하나도 남지 않는다. CI 해시는 그대로다.
+     */
+    static String contextHash(Object context) throws IOException {
+        return hash(MAPPER.writeValueAsString(context).replace("\r\n", "\n"));
     }
 
     static String hash(String s) {
