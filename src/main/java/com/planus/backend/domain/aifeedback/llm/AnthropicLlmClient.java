@@ -3,6 +3,7 @@ package com.planus.backend.domain.aifeedback.llm;
 import jakarta.annotation.PostConstruct;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -115,12 +116,29 @@ public class AnthropicLlmClient implements LlmClient {
      */
     @Override
     public String complete(String systemPrompt, String userPrompt) {
+        return send(systemPrompt, userPrompt);
+    }
+
+    /**
+     * 시스템 프롬프트의 바뀌지 않는 앞부분 끝에 캐시 지점을 둔다 (#189). 같은 앞부분으로 5분 안에 다시 부르면(재시도, 배치의 다음 사용자) 그 부분은 입력 단가의
+     * 0.1배로 읽힌다. 처음 쓸 때는 1.25배다. 모델별 최소 길이(Sonnet 4.6은 1,024토큰)보다 짧으면 오류 없이 캐시되지 않는다.
+     */
+    @Override
+    public String complete(String stableSystem, String variableSystem, String userPrompt) {
+        List<Map<String, Object>> system = new ArrayList<>();
+        system.add(Map.of("type", "text", "text", stableSystem, "cache_control", Map.of("type", "ephemeral")));
+        if (variableSystem != null && !variableSystem.isEmpty())
+            system.add(Map.of("type", "text", "text", variableSystem));
+        return send(system, userPrompt);
+    }
+
+    private String send(Object system, String userPrompt) {
         if (apiKey == null || apiKey.isBlank()) throw new IllegalStateException("planus.ai.llm.api-key 미설정");
         if (guard == null) build();
         Map<String, Object> body = Map.of(
                 "model", model,
                 "max_tokens", maxTokens,
-                "system", systemPrompt,
+                "system", system,
                 "messages", List.of(Map.of("role", "user", "content", userPrompt)));
         @SuppressWarnings("unchecked")
         Map<String, Object> resp = guard.call(() -> client.post()
@@ -132,6 +150,15 @@ public class AnthropicLlmClient implements LlmClient {
                 .retrieve()
                 .body(Map.class));
         if (resp == null) return "";
+        if (log.isDebugEnabled() && resp.get("usage") instanceof Map<?, ?> usage) {
+            // 캐시가 실제로 맞는지 보는 유일한 근거. 읽기가 계속 0이면 앞부분이 요청마다 달라지고 있다 (#189)
+            log.debug(
+                    "LLM 토큰 입력={} 캐시쓰기={} 캐시읽기={} 출력={}",
+                    usage.get("input_tokens"),
+                    usage.get("cache_creation_input_tokens"),
+                    usage.get("cache_read_input_tokens"),
+                    usage.get("output_tokens"));
+        }
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> content = (List<Map<String, Object>>) resp.get("content");
         if (content == null || content.isEmpty()) return "";

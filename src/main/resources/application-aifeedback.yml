@@ -1,31 +1,7 @@
-# ── PlanUs 설정 (Postgres) ──
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/planus
-    username: postgres
-    password: ${DB_PASSWORD}
-    driver-class-name: org.postgresql.Driver
-  jpa:
-    hibernate:
-      ddl-auto: none
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-        auto_quote_keyword: true
-    open-in-view: false
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-    baseline-on-migrate: true
-
-  ai:
-    anthropic:
-      api-key: ${ANTHROPIC_API_KEY}
-      chat:
-        options:
-          model: claude-sonnet-4-6
-          max-tokens: 800
-
+# ── AI 피드백 설정값 (planus.ai.*) ──
+# 실행 프로필로 켜지 않는다(SPRING_PROFILES_ACTIVE는 dev·loadtest). 생성 평가(LlmEval)가 운영과 같은 모델·max-tokens를 쓰려고 이 파일을 읽는다.
+# 앱의 spring.* 설정(DB·JPA·Flyway·Spring AI)은 application.yaml에 있다. 예전에 여기 있던 같은 설정은 쓰이지 않아 지웠다 (#210, #189).
+# 이 파일을 바꾸면 유료 llm-eval 워크플로가 돈다.
 planus:
   ai:
     weekly-cron: "0 0 9 * * MON"

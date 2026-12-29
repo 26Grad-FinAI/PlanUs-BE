@@ -25,6 +25,16 @@ class FeedbackRendererTest {
 
     private final FeedbackRenderer renderer = new FeedbackRenderer(llmProvider);
 
+    /**
+     * 렌더러는 캐시 지점을 나눠 {@code complete(stable, variable, user)}를 부른다 (#189). 그 기본 구현이 둘을 이어 두 인자 메서드를 부르게 실제
+     * 메서드를 호출하는 목을 쓴다. 그래야 두 인자 스텁과 검증이 모델이 받는 시스템 프롬프트 전체를 본다.
+     */
+    private static LlmClient llmMock() {
+        return mock(
+                LlmClient.class,
+                org.mockito.Mockito.withSettings().defaultAnswer(org.mockito.Answers.CALLS_REAL_METHODS));
+    }
+
     // ── LOW_DATA ──
 
     @Test
@@ -45,7 +55,7 @@ class FeedbackRendererTest {
     @Test
     @DisplayName("ALERT → LLM 호출")
     void render_alert_callsLlm() {
-        LlmClient client = mock(LlmClient.class);
+        LlmClient client = llmMock();
         when(llmProvider.getIfAvailable()).thenReturn(client);
         // LLM이 정확한 금액을 사용하여 검증 통과
         when(client.complete(anyString(), anyString())).thenReturn("이번 달 약 800,000원을 쓸 것 같아요.");
@@ -64,7 +74,7 @@ class FeedbackRendererTest {
     @Test
     @DisplayName("처음 2회 숫자 불일치, 3회째 일치 → LLM 텍스트 채택 + complete() 3회 호출")
     void render_retrySucceedsOnThirdAttempt() {
-        LlmClient client = mock(LlmClient.class);
+        LlmClient client = llmMock();
         when(llmProvider.getIfAvailable()).thenReturn(client);
         // 불일치 금액(600,000): allowed values(800,000 / 1,000,000 / 200,000)와 모두 5% 이상 오차
         // 일치 금액(800,000): predictedMonthEndWon과 정확히 일치
@@ -87,7 +97,7 @@ class FeedbackRendererTest {
     @Test
     @DisplayName("LLM 예외 → 템플릿 폴백 (결정적 출력)")
     void render_llmFails_templateFallback() {
-        LlmClient client = mock(LlmClient.class);
+        LlmClient client = llmMock();
         when(llmProvider.getIfAvailable()).thenReturn(client);
         when(client.complete(anyString(), anyString())).thenThrow(new RuntimeException("timeout"));
 
@@ -114,7 +124,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("LLM 숫자가 원본과 일치 → 통과")
         void numberMatch_returnsLlmText() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("예상 지출 800,000원이에요.");
 
@@ -131,7 +141,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("LLM 숫자 불일치 → 템플릿 폴백")
         void numberMismatch_templateFallback() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             // 800,000 → 900,000 (12.5% 오차)
             when(client.complete(anyString(), anyString())).thenReturn("예상 지출 900,000원이에요.");
@@ -150,7 +160,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("반올림 허용: '약 8만원' vs 84,000 → 5% 이내 통과")
         void roundedNumber_passes() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             // 84,000 → "약 8만원" (80,000). 오차 4.8% → 통과
             when(client.complete(anyString(), anyString())).thenReturn("약 8만원 줄이면 돼요.");
@@ -170,7 +180,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("금액 아닌 숫자(퍼센트, 배율)는 검증 대상이 아님")
         void nonMoneyNumbers_ignored() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("보통 22% 쓰셨는데 지금은 35%예요. 평소의 2.3배입니다.");
 
@@ -199,7 +209,7 @@ class FeedbackRendererTest {
     @Test
     @DisplayName("WIDE 밴드 → 시스템 프롬프트에 월초 톤 포함")
     void render_wideBand_systemPromptContainsEarlyMonthTone() {
-        LlmClient client = mock(LlmClient.class);
+        LlmClient client = llmMock();
         when(llmProvider.getIfAvailable()).thenReturn(client);
         when(client.complete(anyString(), anyString())).thenReturn("기록을 잘 남기고 계세요.");
 
@@ -219,7 +229,7 @@ class FeedbackRendererTest {
     @Test
     @DisplayName("MEDIUM 밴드 → 시스템 프롬프트에 범위 표현 톤 포함")
     void render_mediumBand_systemPromptContainsRangeTone() {
-        LlmClient client = mock(LlmClient.class);
+        LlmClient client = llmMock();
         when(llmProvider.getIfAvailable()).thenReturn(client);
         when(client.complete(anyString(), anyString())).thenReturn("추이를 지켜보세요.");
 
@@ -238,7 +248,7 @@ class FeedbackRendererTest {
     @Test
     @DisplayName("NARROW 밴드 → 시스템 프롬프트에 확신 있는 톤 포함")
     void render_narrowBand_systemPromptContainsConfidentTone() {
-        LlmClient client = mock(LlmClient.class);
+        LlmClient client = llmMock();
         when(llmProvider.getIfAvailable()).thenReturn(client);
         when(client.complete(anyString(), anyString())).thenReturn("기록을 잘 남기고 계세요.");
 
@@ -470,7 +480,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("재시도 연동: 1차 '카카오페이·토스페이 결제가 7건' 거절 → 2차 '합쳐 6건' 채택")
         void retryOnMerchantCountMismatch() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString()))
                     .thenReturn("기타는 카카오페이·토스페이 결제가 7건 발생했어요.")
@@ -629,7 +639,7 @@ class FeedbackRendererTest {
     class MultiplierNotationTest {
 
         private String capturedUserPrompt(FeedbackContext ctx) {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("기록을 잘 남기고 계세요.");
             renderer.render(ctx);
@@ -844,7 +854,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("월말 결산도 예산 없는 카테고리는 평소 대비로 표기 (#141)")
         void monthEnd_vsUsualWording() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("이번 달 결산이에요.");
             renderer.renderMonthEnd(new FeedbackRenderer.MonthEndContext(
@@ -863,7 +873,7 @@ class FeedbackRendererTest {
         }
 
         private String capturedSystemPrompt(FeedbackContext ctx) {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("기록을 잘 남기고 계세요.");
             renderer.render(ctx);
@@ -1116,7 +1126,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("체념 표현이 있으면 재시도하고, 다음 응답을 사용")
         void resignedTone_retried() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString()))
                     .thenReturn("이번 달은 받아들이고 다음 달을 준비해봐요.")
@@ -1265,7 +1275,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("재시도 때 거절 이유를 프롬프트에 붙인다 (#122 실험 9: 같은 오류 3번 반복 → 폴백)")
         void retry_includesRejectionReason() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString()))
                     .thenReturn("모두 만족 태그가 붙은 지출이에요.")
@@ -1373,7 +1383,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("월말 결산 규칙: 개선 제안에 금액·절약 효과를 붙이지 않음 (exp2·3 3월 결산 '월 15만 원 아낄 수')")
         void monthEnd_noSavingsAmountRule() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("이번 달 결산이에요.");
             renderer.renderMonthEnd(new FeedbackRenderer.MonthEndContext(
@@ -1476,7 +1486,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("월말 시스템 프롬프트: 상투적 격려 금지, 숫자 2개 이내 (#132)")
         void monthEndSystemPrompt_tone() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("이번 달 결산이에요.");
             renderer.renderMonthEnd(new FeedbackRenderer.MonthEndContext(
@@ -1738,7 +1748,7 @@ class FeedbackRendererTest {
         }
 
         private String userPromptOf(FeedbackContext ctx) {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString()))
                     .thenReturn("이번 주는 185,533원을 써서 최근 4주 평균보다 134,467원 적게 썼어요.");
@@ -1791,7 +1801,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("끝까지 첫 문장 총지출만 빠지면 코드로 만든 첫 문장을 앞에 붙인다")
         void retryExhausted_prependsWeekTotalSentence() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("기타에서 큰 결제 한 건이 가장 컸어요.");
 
@@ -1975,7 +1985,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("절약 액션이 있으면 세 번째 문장은 코드가 만든다 — LLM이 세 문장을 써도 앞 두 문장만 쓰고 뒤에 붙인다 (#146)")
         void actionSentence_isBuiltByCode() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString()))
                     .thenReturn(
@@ -2109,7 +2119,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("월말 결산도 형식이 깨지면 다시 받는다 (#175)")
         void monthEnd_retriesOnBrokenFormat() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString()))
                     .thenReturn("이번 달은 지출을 忍耐하며 보냈어요.")
@@ -2176,7 +2186,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("큰 한 건 줄에 감정을 주고 앞으로 줄이자고 안내한다. 감정이 충동·후회가 아니면 기존대로 다음 달 계획")
         void prompt() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("기록을 잘 남기고 계세요.");
             renderer.render(target);
@@ -2295,7 +2305,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("재료가 카테고리별 기준·실제 지출·차이를 함께 주고, 차이가 지출액이 아님을 밝힌다")
         void prompt_showsBaseSpentAndDiff() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("6월 결산이에요.");
             renderer.renderMonthEnd(june);
@@ -2433,7 +2443,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("비중(순초과 기준)은 가장 큰 카테고리에만, 초과합 30% 이상은 퍼센트 없이 언급 표시 (#179)")
         void prompt_share() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString())).thenReturn("결산이에요.");
             renderer.renderMonthEnd(may(251_818));
@@ -2447,7 +2457,7 @@ class FeedbackRendererTest {
                     .contains("- 숙박여행: 예산보다 147,110원 더 씀\n");
 
             // 순초과보다 크면 퍼센트 대신 말로
-            LlmClient c2 = mock(LlmClient.class);
+            LlmClient c2 = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(c2);
             when(c2.complete(anyString(), anyString())).thenReturn("결산이에요.");
             renderer.renderMonthEnd(june);
@@ -2595,7 +2605,7 @@ class FeedbackRendererTest {
         @Test
         @DisplayName("거절되면 이유를 붙여 다시 받는다")
         void retriesWithHint() {
-            LlmClient client = mock(LlmClient.class);
+            LlmClient client = llmMock();
             when(llmProvider.getIfAvailable()).thenReturn(client);
             when(client.complete(anyString(), anyString()))
                     .thenReturn("기타 항목에서 420,629원이 나간 게 가장 컸어요.")
@@ -2767,6 +2777,59 @@ class FeedbackRendererTest {
                     anomalyWeeklyCount,
                     remainingDaysInMonth,
                     recent4WeekAvgWon);
+        }
+    }
+
+    @Nested
+    @DisplayName("프롬프트 캐싱 지점 (#189)")
+    class PromptCacheSplit {
+
+        /** 나눠 받은 시스템 프롬프트를 기록하는 가짜 클라이언트. */
+        private final List<String[]> calls = new java.util.ArrayList<>();
+
+        private final LlmClient recording = new LlmClient() {
+            @Override
+            public String complete(String systemPrompt, String userPrompt) {
+                throw new AssertionError("렌더러는 캐시 지점을 나눠 불러야 한다");
+            }
+
+            @Override
+            public String complete(String stableSystem, String variableSystem, String userPrompt) {
+                calls.add(new String[] {stableSystem, variableSystem});
+                return "기록을 잘 남기고 계세요.";
+            }
+        };
+
+        @Test
+        @DisplayName("주간: 시점별 톤이 달라도 캐시되는 앞부분은 글자 하나 같고, 달라지는 지시는 뒷부분에만 있다")
+        void weeklyStablePartIsIdenticalAcrossContexts() {
+            when(llmProvider.getIfAvailable()).thenReturn(recording);
+            for (BandWidth b : BandWidth.values()) {
+                renderer.render(contextBuilder()
+                        .feedbackType(FeedbackType.POSITIVE)
+                        .bandWidth(b)
+                        .build());
+            }
+            renderer.render(contextBuilder().feedbackType(FeedbackType.POSITIVE).build());
+
+            assertThat(calls).hasSize(BandWidth.values().length + 1);
+            assertThat(calls.stream().map(c -> c[0]).distinct()).hasSize(1);
+            assertThat(calls.get(0)[0]).doesNotContain("월초이므로", "중간 시점이므로", "월말이라");
+            assertThat(calls.stream().map(c -> c[1]))
+                    .anySatisfy(v -> assertThat(v).contains("월초"))
+                    .anySatisfy(v -> assertThat(v).contains("구체적이고 확신 있는"))
+                    .anySatisfy(v -> assertThat(v).isEmpty());
+        }
+
+        @Test
+        @DisplayName("월말: 시스템 프롬프트 전체가 캐시되는 앞부분이다")
+        void monthEndCachesWholeSystem() {
+            when(llmProvider.getIfAvailable()).thenReturn(recording);
+            renderer.renderMonthEnd(new FeedbackRenderer.MonthEndContext(
+                    java.time.YearMonth.of(2026, 1), 1_100_000, 1_000_000, -100_000, List.of(), List.of()));
+
+            assertThat(calls).isNotEmpty().allSatisfy(c -> assertThat(c[1]).isEmpty());
+            assertThat(calls.get(0)[0]).isNotBlank();
         }
     }
 }
