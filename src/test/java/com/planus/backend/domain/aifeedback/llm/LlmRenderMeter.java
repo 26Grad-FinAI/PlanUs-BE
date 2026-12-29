@@ -50,20 +50,33 @@ public final class LlmRenderMeter {
 
     /** 실제 LLM 클라이언트를 감싸 호출을 기록하는 데코레이터를 반환한다. */
     public LlmClient wrap(LlmClient delegate) {
-        return (systemPrompt, userPrompt) -> {
-            if (currentPrompt == null) currentPrompt = userPrompt; // 재시도 프롬프트(거절 이유 포함)가 아닌 첫 프롬프트를 기록
-            long start = System.nanoTime();
-            try {
-                String out = delegate.complete(systemPrompt, userPrompt);
-                currentCalls.add(out);
-                return out;
-            } catch (RuntimeException e) {
-                currentErrors++;
-                throw e;
-            } finally {
-                callMillis.add((System.nanoTime() - start) / 1_000_000);
+        // 캐시 지점을 나눠 받는 호출도 그대로 넘긴다. 람다로 두 인자 메서드만 감싸면 평가에서만 캐싱이 꺼진다 (#189)
+        return new LlmClient() {
+            @Override
+            public String complete(String systemPrompt, String userPrompt) {
+                return record(userPrompt, () -> delegate.complete(systemPrompt, userPrompt));
+            }
+
+            @Override
+            public String complete(String stableSystem, String variableSystem, String userPrompt) {
+                return record(userPrompt, () -> delegate.complete(stableSystem, variableSystem, userPrompt));
             }
         };
+    }
+
+    private String record(String userPrompt, java.util.function.Supplier<String> call) {
+        if (currentPrompt == null) currentPrompt = userPrompt; // 재시도 프롬프트(거절 이유 포함)가 아닌 첫 프롬프트를 기록
+        long start = System.nanoTime();
+        try {
+            String out = call.get();
+            currentCalls.add(out);
+            return out;
+        } catch (RuntimeException e) {
+            currentErrors++;
+            throw e;
+        } finally {
+            callMillis.add((System.nanoTime() - start) / 1_000_000);
+        }
     }
 
     /** 프롬프트에 이 표시가 있으면 마지막 문장을 코드가 붙이는 렌더다 (FeedbackRenderer 프롬프트의 [절약 액션] 줄). */

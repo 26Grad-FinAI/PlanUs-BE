@@ -39,6 +39,8 @@ final class LlmEvalProxy implements AutoCloseable {
     private int refused;
     private long inputTokens;
     private long outputTokens;
+    private long cacheWriteTokens;
+    private long cacheReadTokens;
     private final List<Long> millis = new ArrayList<>();
 
     LlmEvalProxy(String upstream, int cap) throws IOException {
@@ -110,6 +112,8 @@ final class LlmEvalProxy implements AutoCloseable {
         JsonNode usage = MAPPER.readTree(body).path("usage");
         inputTokens += usage.path("input_tokens").asLong();
         outputTokens += usage.path("output_tokens").asLong();
+        cacheWriteTokens += usage.path("cache_creation_input_tokens").asLong();
+        cacheReadTokens += usage.path("cache_read_input_tokens").asLong();
         millis.add(ms);
     }
 
@@ -124,6 +128,14 @@ final class LlmEvalProxy implements AutoCloseable {
 
     synchronized int refused() {
         return refused;
+    }
+
+    synchronized long cacheWriteTokens() {
+        return cacheWriteTokens;
+    }
+
+    synchronized long cacheReadTokens() {
+        return cacheReadTokens;
     }
 
     synchronized long inputTokens() {

@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Test;
 /** 생성 평가 러너 검증 (#201). 실제 API 대신 가짜 서버를 쓰므로 비용이 들지 않는다. */
 class LlmEvalTest {
 
-    private static final Rule CALIBRATED = new Rule(true, 5, 5, 5, 0.1, 3, 15, "");
-    private static final Rule UNCALIBRATED = new Rule(false, 5, 5, 5, 0.1, 3, 15, "");
+    private static final Rule CALIBRATED = new Rule(true, 5, 5, 5, 0.1, 3, 15, 3.75, 0.3, "");
+    private static final Rule UNCALIBRATED = new Rule(false, 5, 5, 5, 0.1, 3, 15, 3.75, 0.3, "");
 
     /** 요청마다 {@code reply}의 문장을 돌려주는 가짜 Messages API. {@code reply}가 null이면 그 요청만 401로 답한다. */
     private static Result runAgainstFake(int status, Function<JsonNode, String> reply, int repeat, int cap)
@@ -119,6 +119,66 @@ class LlmEvalTest {
         // JSON으로 저장했다가 읽어도 같다
         assertThat(LlmEval.MAPPER.readValue(LlmEval.MAPPER.writeValueAsString(r), Result.class))
                 .isEqualTo(r);
+    }
+
+    @Test
+    @DisplayName("평가 경로에서도 캐시 지점이 실제 요청까지 가고, 캐시 쓰기·읽기 토큰을 따로 매겨 비용을 낸다 (#189)")
+    void forwardsCacheBreakpointAndPricesCacheTokens() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        HttpServer fake = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        fake.createContext("/v1/messages", ex -> {
+            JsonNode req = LlmEval.MAPPER.readTree(ex.getRequestBody());
+            boolean first = calls.getAndIncrement() == 0;
+            // 계측 래퍼가 두 인자 호출로 바꾸면 system이 문자열이 되어 여기서 걸린다
+            JsonNode system = req.path("system");
+            boolean marked = system.isArray()
+                    && system.get(0).path("cache_control").path("type").asText().equals("ephemeral");
+            byte[] body = LlmEval.MAPPER.writeValueAsBytes(Map.of(
+                    "content",
+                    List.of(Map.of("type", "text", "text", marked ? "이번 주는 9,999,999원을 썼어요." : "")),
+                    "usage",
+                    Map.of(
+                            "input_tokens",
+                            200,
+                            "cache_creation_input_tokens",
+                            first ? 1000 : 0,
+                            "cache_read_input_tokens",
+                            first ? 0 : 1000,
+                            "output_tokens",
+                            100)));
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        fake.start();
+        Result r;
+        try {
+            r = LlmEval.run("http://127.0.0.1:" + fake.getAddress().getPort(), "test-key", 1, 200);
+        } finally {
+            fake.stop(0);
+        }
+        int n = calls.get();
+        // 빈 응답(캐시 지점 없음)은 API 오류로 세므로, 모든 렌더가 폴백이면 모든 요청에 캐시 지점이 있었다
+        assertThat(r.scenarios()).allSatisfy(s -> assertThat(s.renders())
+                .allSatisfy(x -> assertThat(x.outcome()).isEqualTo(Outcome.FALLBACK)));
+        assertThat(r.cacheWriteTokens()).isEqualTo(1000L);
+        assertThat(r.cacheReadTokens()).isEqualTo(1000L * (n - 1));
+        assertThat(r.inputTokens()).isEqualTo(200L * n);
+        assertThat(r.estimatedUsd())
+                .isCloseTo((200.0 * n * 3 + 1000 * 3.75 + 1000.0 * (n - 1) * 0.3 + 100.0 * n * 15) / 1e6, within(1e-9));
+    }
+
+    @Test
+    @DisplayName("캐시 토큰 필드가 없던 이전 기준선 JSON도 읽힌다 (#189)")
+    void readsBaselineWithoutCacheFields() throws Exception {
+        String old = LlmEval.MAPPER
+                .writeValueAsString(result(0, Outcome.FIRST_PASS))
+                .replaceAll("\\s*\"cacheWriteTokens\"\\s*:\\s*\\d+,", "")
+                .replaceAll("\\s*\"cacheReadTokens\"\\s*:\\s*\\d+,", "");
+        assertThat(old).doesNotContain("cacheWriteTokens", "cacheReadTokens");
+        Result r = LlmEval.MAPPER.readValue(old, Result.class);
+        assertThat(r.cacheWriteTokens()).isZero();
+        assertThat(r.cacheReadTokens()).isZero();
     }
 
     @Test
@@ -269,7 +329,7 @@ class LlmEvalTest {
                     .toList();
             s.add(new ScenarioResult("S" + i, "위험", "ctx", "prompt", renders));
         }
-        return new Result("0123456789", "m", "p", 3, 200, 72, 0, 1, 1, 0.1, 1, 1, s);
+        return new Result("0123456789", "m", "p", 3, 200, 72, 0, 1, 1, 0, 0, 0.1, 1, 1, s);
     }
 
     @Test
@@ -308,7 +368,7 @@ class LlmEvalTest {
         List<ScenarioResult> changed = new ArrayList<>(base.scenarios());
         ScenarioResult s0 = changed.getFirst();
         changed.set(0, new ScenarioResult(s0.id(), s0.risk(), "other", s0.promptHash(), s0.renders()));
-        Result cur = new Result("c", "m", "p", 3, 200, 72, 0, 1, 1, 0.1, 1, 1, changed);
+        Result cur = new Result("c", "m", "p", 3, 200, 72, 0, 1, 1, 0, 0, 0.1, 1, 1, changed);
         assertThat(LlmEval.report(base, cur, CALIBRATED, false)).contains("비교에서 뺀 시나리오: S0 ", "시나리오 23개");
         assertThat(LlmEval.report(null, cur, CALIBRATED, false)).contains("기준선이 아직 없어");
     }

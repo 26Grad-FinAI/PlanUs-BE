@@ -89,6 +89,8 @@ public final class LlmEval {
             double maxErrorRate,
             double inputUsdPerMTok,
             double outputUsdPerMTok,
+            double cacheWriteUsdPerMTok,
+            double cacheReadUsdPerMTok,
             String note) {}
 
     /** 렌더 하나의 결말. */
@@ -138,6 +140,8 @@ public final class LlmEval {
             int skippedRenders,
             long inputTokens,
             long outputTokens,
+            long cacheWriteTokens,
+            long cacheReadTokens,
             double estimatedUsd,
             long p50Millis,
             long p95Millis,
@@ -279,7 +283,12 @@ public final class LlmEval {
                     skipped + proxy.refused(),
                     proxy.inputTokens(),
                     proxy.outputTokens(),
+                    proxy.cacheWriteTokens(),
+                    proxy.cacheReadTokens(),
+                    // input_tokens는 캐시에 쓰거나 읽은 토큰을 뺀 나머지다. 셋을 따로 매겨야 비용이 맞다 (#189)
                     proxy.inputTokens() / 1e6 * rule.inputUsdPerMTok()
+                            + proxy.cacheWriteTokens() / 1e6 * rule.cacheWriteUsdPerMTok()
+                            + proxy.cacheReadTokens() / 1e6 * rule.cacheReadUsdPerMTok()
                             + proxy.outputTokens() / 1e6 * rule.outputUsdPerMTok(),
                     percentile(ms, 0.5),
                     percentile(ms, 0.95),
@@ -335,18 +344,32 @@ public final class LlmEval {
         List<String> responses = new ArrayList<>();
         boolean[] failed = {false}; // API 오류나 빈 응답이 한 번이라도 있었는지
         LlmRenderMeter meter = new LlmRenderMeter();
-        LlmClient recording = meter.wrap((system, user) -> {
-            prompts.putIfAbsent(job.id(), hash(system + "\n" + user)); // 첫 시도의 프롬프트 (재시도에는 거절 이유가 붙는다)
-            String out;
-            try {
-                out = client.complete(system, user);
-            } catch (RuntimeException e) {
-                failed[0] = true;
-                throw e;
+        // 렌더러가 캐시 지점을 나눠 부르는 호출(#189)도 실제 클라이언트까지 그대로 넘긴다
+        LlmClient recording = meter.wrap(new LlmClient() {
+            @Override
+            public String complete(String system, String user) {
+                return call(system, user, () -> client.complete(system, user));
             }
-            if (out == null || out.isBlank()) failed[0] = true;
-            responses.add(out);
-            return out;
+
+            @Override
+            public String complete(String stableSystem, String variableSystem, String user) {
+                return call(
+                        stableSystem + variableSystem, user, () -> client.complete(stableSystem, variableSystem, user));
+            }
+
+            private String call(String system, String user, java.util.function.Supplier<String> send) {
+                prompts.putIfAbsent(job.id(), hash(system + "\n" + user)); // 첫 시도의 프롬프트 (재시도에는 거절 이유가 붙는다)
+                String out;
+                try {
+                    out = send.get();
+                } catch (RuntimeException e) {
+                    failed[0] = true;
+                    throw e;
+                }
+                if (out == null || out.isBlank()) failed[0] = true;
+                responses.add(out);
+                return out;
+            }
         });
         FeedbackRenderer renderer = new FeedbackRenderer(provider(recording));
         meter.begin();
@@ -666,6 +689,7 @@ public final class LlmEval {
         sb.append(String.format("| 지연 p50 / p95 (초) | %.1f / %.1f |%n", r.p50Millis() / 1e3, r.p95Millis() / 1e3));
         sb.append(String.format(
                 "| 토큰 입력 / 출력 | %,d / %,d (추정 $%.2f) |%n", r.inputTokens(), r.outputTokens(), r.estimatedUsd()));
+        sb.append(String.format("| 캐시 쓰기 / 읽기 토큰 | %,d / %,d |%n", r.cacheWriteTokens(), r.cacheReadTokens()));
         sb.append(String.format("| API 요청 | %d (상한 %d) |%n", r.httpRequests(), r.callCap()));
         long errors = r.scenarios().stream()
                 .mapToLong(s -> s.renders().size() - s.valid().size())

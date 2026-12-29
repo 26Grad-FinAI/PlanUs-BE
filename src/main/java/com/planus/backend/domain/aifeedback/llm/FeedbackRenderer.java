@@ -189,12 +189,14 @@ public class FeedbackRenderer {
     private static final int MAX_LLM_ATTEMPTS = 3;
 
     private String callWithRetry(LlmClient client, FeedbackContext c) {
-        String system = systemPrompt(c);
+        String variableSystem = variableSystemPrompt(c);
         String user = userPrompt(c);
         String lastReason = null;
         String onlyMissingTotal = null;
         for (int attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
-            String candidate = client.complete(system, lastReason == null ? user : user + retryHint(lastReason));
+            // 앞부분(BASE_SYSTEM)은 모든 사용자·재시도에서 같아 캐시된다 (#189)
+            String candidate = client.complete(
+                    BASE_SYSTEM, variableSystem, lastReason == null ? user : user + retryHint(lastReason));
             if (candidate == null || candidate.isBlank()) {
                 break;
             }
@@ -360,7 +362,7 @@ public class FeedbackRenderer {
         String user = monthEndUserPrompt(c);
         String hint = "";
         for (int attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
-            String candidate = client.complete(MONTH_END_SYSTEM, user + hint);
+            String candidate = client.complete(MONTH_END_SYSTEM, "", user + hint);
             if (candidate == null || candidate.isBlank()) {
                 break;
             }
@@ -1369,9 +1371,12 @@ public class FeedbackRenderer {
 
     // ── 프롬프트 ──
 
-    /** BandWidth에 따라 톤 지시를 동적으로 추가한 시스템 프롬프트. */
-    private String systemPrompt(FeedbackContext c) {
-        StringBuilder sb = new StringBuilder(BASE_SYSTEM);
+    /**
+     * 시스템 프롬프트 중 요청마다 달라지는 뒷부분(시점별 톤, 문장 수 지시). 모델이 받는 시스템 프롬프트는 {@code BASE_SYSTEM} 뒤에 이것을 이은 것이다. 캐시가 맞으려면 {@code BASE_SYSTEM}은 글자 하나 바뀌지 않아야 하므로 달라지는 지시는 모두 여기에 붙인다
+     * (#189).
+     */
+    private String variableSystemPrompt(FeedbackContext c) {
+        StringBuilder sb = new StringBuilder();
         if (c.bandWidth() != null) {
             switch (c.bandWidth()) {
                 case WIDE -> sb.append("\n- 아직 월초이므로 단정적 표현을 피하고 '~일 수 있어요' 톤 사용.");

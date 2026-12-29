@@ -50,6 +50,8 @@
 - 시나리오 24개 × 3회 = 72렌더라서, 요청은 모두 1차에 통과하면 72회, 모두 세 번 시도하면 216회입니다.
 - 실행 한 번에 보내는 요청은 최대 200회(`CALL_CAP`)입니다. 클라이언트 안의 재시도까지 셉니다.
 - PR에 푸시할 때마다 한 번씩 돕니다. 실제 비용은 리포트의 "추정 비용"을 보세요. 단가는 `rule.json`에 있으며, 요금이 바뀌면 고칩니다.
+- 시스템 프롬프트의 고정 부분은 프롬프트 캐싱으로 읽습니다(#189). 추정 비용은 캐시 쓰기·읽기 토큰을 따로 매긴 값이고, 리포트의 "캐시 쓰기 / 읽기 토큰"이 0이면 캐시가 맞지 않고 있다는 뜻입니다. 결과는 `189-results.md`.
+- 의존성(`build.gradle`)만 바꾼 PR에서는 돌지 않습니다. 평가 태스크는 `gradle/llm-eval.gradle`에 따로 있고 이 파일은 감시합니다.
 
 ## 로컬 실행
 
@@ -75,6 +77,7 @@ ANTHROPIC_API_KEY=... ./gradlew llmEval -Pcmd=run -Pout=build/reports/eval/gener
 | `src/test/java/.../aifeedback/llm/LlmEval.java` | 실행, 비교, 리포트 |
 | `src/test/java/.../aifeedback/llm/LlmEvalProxy.java` | 토큰·지연 기록과 호출 상한을 맡는 로컬 중계 서버. 운영 클라이언트를 고치지 않으려고 둠 |
 | `src/test/java/.../aifeedback/llm/LlmEvalTest.java` | 가짜 API로 러너와 판정 규칙 검증 |
+| `gradle/llm-eval.gradle` | `llmEval` 태스크. 바꾸면 평가가 돕니다 |
 | `.github/workflows/llm-eval.yml` | CI |
 
 시나리오는 `id`, `risk`(보려는 위험), `context`(재료)로 이루어집니다. 재료 형식과 기본값은 골든셋과 같습니다. 실제 거래 내역은 넣지 않습니다. 재료를 바꾼 시나리오는 다음 기준선이 만들어질 때까지 비교에서 빠집니다.

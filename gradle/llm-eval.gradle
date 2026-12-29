@@ -1,0 +1,17 @@
+// 이 파일을 바꾸면 유료 llm-eval 워크플로가 돈다(.github/workflows/llm-eval.yml의 EVAL_PATHS). 의존성 변경(build.gradle)은 감시하지 않는다 —
+// 바뀔 때마다 유료 평가가 돌지 않게 하려고 평가 태스크만 여기 떼어 두었다 (#189). 의존성이 요청에 영향을 줄 것 같으면 워크플로를 수동 실행한다.
+
+// 실제 생성 평가 (#201) — 합성 시나리오로 운영 렌더러와 LLM을 돌리고(run) 기준선과 비교(compare). docs/ai-feedback/eval-generation.md
+// 예: ANTHROPIC_API_KEY=... ./gradlew llmEval -Pcmd=run -Pout=build/reports/eval/generation.json
+tasks.register('llmEval', JavaExec) {
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.planus.backend.domain.aifeedback.llm.LlmEval'
+	workingDir = projectDir
+	javaLauncher = javaToolchains.launcherFor(java.toolchain)
+	// -P로 넘긴 값만 읽는다. project.hasProperty('base')는 Gradle의 base 확장도 찾아서, 기준선 없이 비교하면
+	// "extension 'base'"를 파일 경로로 넘겼다 (#201 첫 CI 실행)
+	def given = gradle.startParameter.projectProperties
+	args = ['cmd', 'out', 'repeat', 'cap', 'base', 'current', 'aa']
+			.findAll { given.containsKey(it) }
+			.collect { "${it}=${given[it]}".toString() }
+}
