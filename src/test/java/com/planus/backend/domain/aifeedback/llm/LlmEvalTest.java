@@ -309,7 +309,7 @@ class LlmEvalTest {
                                 new Render(Outcome.FIRST_PASS, 1, List.of(), fine))),
                 new ScenarioResult(
                         "GW01", "위험", "changed", "p", List.of(new Render(Outcome.FIRST_PASS, 1, List.of(), "문장"))));
-        Result r = new Result("c", "m", "p", 1, 200, 3, 0, 1, 1, 0.1, 1, 1, s);
+        Result r = new Result("c", "m", "p", 1, 200, 3, 0, 1, 1, 0, 0, 0.1, 1, 1, s);
 
         assertThat(LlmEval.replay(List.of(r)))
                 .contains("통과했던 응답 2개 중 지금 거절 1개")
