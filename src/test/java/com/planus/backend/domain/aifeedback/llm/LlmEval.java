@@ -180,7 +180,16 @@ public final class LlmEval {
                 }
                 System.out.println("기준선으로 쓸 수 있음");
             }
-            default -> throw new IllegalArgumentException("cmd는 run, compare, check: " + a.get("cmd"));
+            case "replay" -> {
+                // 저장된 실제 응답에 지금 검사기를 다시 돌린다. LLM을 부르지 않는다 ($0). 검사기를 바꿀 때 오탐·누락 확인용 (#214)
+                Path out = Path.of(require(a, "out"));
+                List<Result> results = new ArrayList<>();
+                for (String f : require(a, "current").split(",")) results.add(readResult(Path.of(f.strip())));
+                String md = replay(results);
+                write(out, md);
+                System.out.println(md);
+            }
+            default -> throw new IllegalArgumentException("cmd는 run, compare, check, replay: " + a.get("cmd"));
         }
     }
 
@@ -221,6 +230,7 @@ public final class LlmEval {
             String risk,
             boolean monthEnd,
             String contextHash,
+            Object context,
             Function<FeedbackRenderer, String> render,
             Function<FeedbackRenderer, Function<String, String>> check) {}
 
@@ -301,6 +311,7 @@ public final class LlmEval {
                     s.risk(),
                     false,
                     contextHash(s.context()),
+                    s.context(),
                     r -> r.render(c).text(),
                     // 렌더러와 같이, 행동 문장을 코드가 붙이는 주는 앞 두 문장만 검사한다 (#146)
                     r -> t -> r.firstFailure(
@@ -313,6 +324,7 @@ public final class LlmEval {
                     s.risk(),
                     true,
                     contextHash(s.context()),
+                    s.context(),
                     r -> r.renderMonthEnd(c).text(),
                     r -> t -> r.monthEndFailure(t, c)));
         }
@@ -359,6 +371,78 @@ public final class LlmEval {
         }
         List<String> rejections = rejected.stream().map(Rejected::reason).toList();
         return new Render(outcome, meter.totalCalls(), rejections, text, rejected);
+    }
+
+    /**
+     * 결과 JSON에 남은 응답을 지금 검사기로 다시 판정한다. 통과했던 응답(최종 텍스트)이 이제 거절되는지, 거절됐던 응답(rejected 원문)이 이제 통과하는지 센다.
+     * 재료가 바뀐 시나리오는 건너뛴다.
+     */
+    static String replay(List<Result> results) throws IOException {
+        Map<String, Job> jobs = new LinkedHashMap<>();
+        for (Job j : jobs(scenarios())) jobs.put(j.id(), j);
+        FeedbackRenderer renderer = new FeedbackRenderer(provider((system, user) -> {
+            throw new IllegalStateException("replay는 LLM을 부르지 않는다");
+        }));
+        int passed = 0, rejected = 0, skipped = 0;
+        Map<String, Integer> nowRejected = new TreeMap<>();
+        List<String> examples = new ArrayList<>();
+        List<String> nowPassing = new ArrayList<>();
+        for (Result r : results) {
+            for (ScenarioResult s : r.scenarios()) {
+                Job j = jobs.get(s.id());
+                if (j == null || !(j.contextHash().equals(s.contextHash()) || legacyHashMatches(j, s))) {
+                    skipped += s.renders().size();
+                    continue;
+                }
+                Function<String, String> check = j.check().apply(renderer);
+                for (Render x : s.renders()) {
+                    if (x.outcome() == Outcome.FIRST_PASS || x.outcome() == Outcome.RETRY_PASS) {
+                        passed++;
+                        String reason = check.apply(x.text());
+                        if (reason != null) {
+                            nowRejected.merge(reason, 1, Integer::sum);
+                            examples.add("| " + s.id() + " | " + reason + " | "
+                                    + x.text().replace("|", "\\|") + " |");
+                        }
+                    }
+                    for (Rejected y : x.rejected() == null ? List.<Rejected>of() : x.rejected()) {
+                        rejected++;
+                        if (check.apply(y.text()) == null)
+                            nowPassing.add("| " + s.id() + " | " + y.reason() + " | "
+                                    + y.text().replace("|", "\\|") + " |");
+                    }
+                }
+            }
+        }
+        int newlyRejected =
+                nowRejected.values().stream().mapToInt(Integer::intValue).sum();
+        StringBuilder sb = new StringBuilder("## 저장된 응답 다시 판정\n\n");
+        sb.append("- 통과했던 응답 ")
+                .append(passed)
+                .append("개 중 지금 거절 ")
+                .append(newlyRejected)
+                .append("개\n");
+        sb.append("- 거절됐던 응답 ")
+                .append(rejected)
+                .append("개 중 지금 통과 ")
+                .append(nowPassing.size())
+                .append("개\n");
+        if (skipped > 0) sb.append("- 재료가 바뀌어 건너뛴 렌더 ").append(skipped).append("개\n");
+        if (!examples.isEmpty()) {
+            sb.append("\n### 이제 거절되는 응답\n\n| 시나리오 | 이유 | 응답 |\n|---|---|---|\n");
+            examples.forEach(e -> sb.append(e).append("\n"));
+        }
+        if (!nowPassing.isEmpty()) {
+            sb.append("\n### 이제 통과하는 응답\n\n| 시나리오 | 그때 이유 | 응답 |\n|---|---|---|\n");
+            nowPassing.forEach(e -> sb.append(e).append("\n"));
+        }
+        return sb.toString();
+    }
+
+    /** #212 전에 Windows에서 잰 결과는 재료 해시에 CRLF가 들어 있다. */
+    private static boolean legacyHashMatches(Job j, ScenarioResult s) throws IOException {
+        String lf = MAPPER.writeValueAsString(j.context()).replace("\r\n", "\n");
+        return hash(lf.replace("\n", "\r\n")).equals(s.contextHash());
     }
 
     private static ObjectProvider<LlmClient> provider(LlmClient client) {

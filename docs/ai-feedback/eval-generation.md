@@ -58,6 +58,14 @@ ANTHROPIC_API_KEY=... ./gradlew llmEval -Pcmd=run -Pout=build/reports/eval/gener
 ./gradlew llmEval -Pcmd=compare -Pbase=기준선.json -Pcurrent=build/reports/eval/generation.json -Pout=build/reports/eval/generation.md
 ```
 
+### 검사기를 바꿀 때: 저장된 응답 다시 판정 ($0)
+
+```
+./gradlew llmEval -Pcmd=replay -Pcurrent=a.json,b.json -Pout=build/reports/eval/replay.md
+```
+
+결과 JSON에 남은 실제 응답에 지금 검사기를 다시 돌립니다. LLM을 부르지 않습니다. 통과했던 응답이 이제 거절되는지(오탐 후보)와 거절됐던 응답이 이제 통과하는지(풀린 검사)를 원문과 함께 보여줍니다. 재료가 바뀐 시나리오는 건너뜁니다. 결과 JSON은 Actions의 `llm-eval-baseline`·`llm-eval-result` 아티팩트에서 받습니다. 골든셋은 알려진 문장만 보지만, replay는 모델이 실제로 쓴 문장 전부를 봅니다. #214에서 검사 두 개를 바꾸고 네 회차 응답 329개로 확인했습니다.
+
 ## 파일
 
 | 파일 | 내용 |
