@@ -17,7 +17,9 @@ on:
       - "src/test/java/com/planus/backend/domain/aifeedback/llm/GoldenSet*.java"
       - ".github/workflows/llm-eval.yml"
   schedule:
-    - cron: "0 18 * * *" # 매일 03:00 (한국 시간). 평가 대상이 그대로면 LLM을 부르지 않는다
+    # 매일 03:23 (한국 시간). 평가 대상이 그대로면 LLM을 부르지 않는다.
+    # 정각은 Actions 부하가 몰려 schedule이 늦거나 빠질 수 있어 피한다 (2026-12-29 03:00 실행이 7시간 반 늦게 시작됐다)
+    - cron: "23 18 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -70,6 +72,8 @@ jobs:
           persist-credentials: false
 
       - name: 기준선 내려받기
+        # 기준선을 못 받아도 평가는 돌린다. 기준선 없이 비교하고, develop이면 새로 재서 저장한다 (CodeRabbit)
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

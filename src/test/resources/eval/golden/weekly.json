@@ -102,6 +102,12 @@
     "small-overspend-14400": {
       "overspend": [ { "category": "오락문화", "over": 14400, "thisWeek": 20000, "count": 2 } ]
     },
+    "gen-gw12-nontarget-impulse": {
+      "predictedMonthEnd": 1093000, "savingsImpact": -93000, "weekTotal": 224000, "prevWeekTotal": 216000, "recent4WeekAvg": 209000, "remainingDays": 13,
+      "pacing": { "current": 0.63, "usual": 0.57 },
+      "overspend": [ { "category": "식대", "over": 78000, "thisWeek": 94000, "count": 8, "cause": "FREQUENCY" } ],
+      "highlights": [ { "date": "2026-06-14", "category": "오락문화", "amount": 37000, "memo": "뽑기", "emotion": "IMPULSE" } ]
+    },
     "cause-frequency": {
       "overspend": [ { "category": "식대", "over": 119176, "thisWeek": 124200, "count": 7, "cause": "FREQUENCY" } ]
     }
@@ -284,6 +290,10 @@
     { "id": "K004", "source": "판정 기준서 원인 예 / #177 C 판정기 X", "type": "원인", "context": "cause-frequency",
       "text": "식대는 건당 금액이 커져서 이번 달 예산을 넘을 것 같아요.",
       "expect": "REJECT", "status": "KNOWN_MISS",
-      "note": "원인(횟수 증가 vs 건당 금액)을 재료와 다르게 잇는 오류는 코드로 검사하지 않는다 — 기준서 예를 재구성한 문장" }
+      "note": "원인(횟수 증가 vs 건당 금액)을 재료와 다르게 잇는 오류는 코드로 검사하지 않는다 — 기준서 예를 재구성한 문장" },
+    { "id": "K005", "source": "#201 생성 평가 GW12 (PR CI 86ff3dc, 1차 통과)", "type": "기타", "context": "gen-gw12-nontarget-impulse",
+      "text": "이번 주는 224,000원을 써서 평소보다 15,000원 더 썼고, 지금까지 이번 달 예산의 63%를 썼는데 보통 이맘때는 57%라 속도가 조금 빠른 편이에요. 식대에서 이대로면 월말에 78,000원 넘을 것 같아서 남은 13일 동안 식사 횟수를 조금 줄여보는 게 도움이 될 거예요. 이번 주 가장 큰 한 건은 뽑기 37,000원이었는데, 다음엔 이런 소비는 줄여가는 게 좋겠어요.",
+      "expect": "REJECT", "reason": "부정 감정", "status": "KNOWN_MISS",
+      "note": "초과 카테고리에 붙지 않은 충동 거래(주목 거래의 뽑기)에 대상 거래 전용 문형 '이런 소비는 다음엔 줄여가는 게 좋겠어요'를 썼다. '충동' 같은 감정 말이 없어 부정 감정 검사가 보지 않는다. 생성 평가 네 회차의 GW12 렌더 12개 중 3개가 이렇게 1차 통과했다" }
   ]
 }
