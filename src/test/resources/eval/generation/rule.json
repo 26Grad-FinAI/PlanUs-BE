@@ -6,5 +6,7 @@
   "maxErrorRate": 0.1,
   "inputUsdPerMTok": 3.0,
   "outputUsdPerMTok": 15.0,
-  "note": "기준은 2026-12-27 로컬 A/A 측정(24시나리오×3회 두 번)으로 정했다: max(5.0, |A/A 차이|). 1차 통과 차이 -8.33%p(0.1%p 단위로 올려 8.4), 폴백 -1.4%p, 보정 0. 결과는 docs/ai-feedback/201-aa-results.md. 단가는 추정 비용 표시용이다."
+  "cacheWriteUsdPerMTok": 3.75,
+  "cacheReadUsdPerMTok": 0.3,
+  "note": "기준은 2026-12-27 로컬 A/A 측정(24시나리오×3회 두 번)으로 정했다: max(5.0, |A/A 차이|). 1차 통과 차이 -8.33%p(0.1%p 단위로 올려 8.4), 폴백 -1.4%p, 보정 0. 결과는 docs/ai-feedback/201-aa-results.md. 단가는 추정 비용 표시용이다(Sonnet 4.6, 캐시 쓰기는 5분 TTL 1.25배, 읽기 0.1배)."
 }

@@ -10,6 +10,7 @@ on:
     paths:
       - "src/main/java/com/planus/backend/domain/aifeedback/llm/**"
       - "src/main/resources/application-aifeedback.yml"
+      - "gradle/llm-eval.gradle"
       - "src/test/resources/eval/**"
       - "src/test/java/com/planus/backend/domain/aifeedback/llm/LlmEval*.java"
       - "src/test/java/com/planus/backend/domain/aifeedback/llm/LlmRenderMeter.java"
@@ -41,6 +42,7 @@ env:
   EVAL_PATHS: >-
     src/main/java/com/planus/backend/domain/aifeedback/llm
     src/main/resources/application-aifeedback.yml
+    gradle/llm-eval.gradle
     src/test/resources/eval/generation
     src/test/java/com/planus/backend/domain/aifeedback/llm/LlmEval.java
     src/test/java/com/planus/backend/domain/aifeedback/llm/LlmEvalProxy.java
