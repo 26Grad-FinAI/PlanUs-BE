@@ -661,7 +661,12 @@ public final class LlmEval {
      * CI(Linux) 기준선의 해시가 모두 달라 비교할 시나리오가 하나도 남지 않는다. CI 해시는 그대로다.
      */
     static String contextHash(Object context) throws IOException {
-        return hash(MAPPER.writeValueAsString(context).replace("\r\n", "\n"));
+        return jsonHash(MAPPER.writeValueAsString(context));
+    }
+
+    /** 줄바꿈을 LF로 맞춘 JSON의 해시. CI(Linux)에는 CRLF가 없어도 테스트가 CRLF 경로를 지나도록 따로 둔다 (CodeRabbit). */
+    static String jsonHash(String json) {
+        return hash(json.replace("\r\n", "\n"));
     }
 
     static String hash(String s) {

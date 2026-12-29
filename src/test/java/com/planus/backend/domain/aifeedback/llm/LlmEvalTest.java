@@ -215,6 +215,11 @@ class LlmEvalTest {
         LlmEval.ScenarioFile file = LlmEval.scenarios();
         assertThat(LlmEval.contextHash(file.weekly().get(0).context())).isEqualTo("12ed91cb1964");
         assertThat(LlmEval.contextHash(file.monthEnd().get(0).context())).isEqualTo("b2bcf3158683");
+        // Linux CI에는 CRLF가 없으므로 Windows에서 나오는 직렬화 결과를 직접 넣어 본다
+        String lf = LlmEval.MAPPER
+                .writeValueAsString(file.weekly().get(0).context())
+                .replace("\r\n", "\n");
+        assertThat(LlmEval.jsonHash(lf.replace("\n", "\r\n"))).isEqualTo("12ed91cb1964");
     }
 
     // ── 비교 규칙 ──
