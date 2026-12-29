@@ -310,6 +310,7 @@ public class FeedbackRenderer {
                     case "큰 부분" -> "'월말 초과의 큰 부분'은 [초과 예상 카테고리]의 '이번 달 큰 한 건' 금액에만 쓸 것. 이번 주 지출 합계를 쓰려면 '이번 주'라고 밝힐 것.";
                     case "부정 감정" ->
                         "충동·후회는 [초과 예상 카테고리]의 '이번 달 큰 한 건'에 감정이 적힌 경우에만 말할 것. 그 밖의 거래에 붙은 충동·후회는 빼고 쓸 것."
+                                + " 감정 말 없이도 그 밖의 충동·후회 거래를 금액이나 메모로 꺼내 '이런 소비는 줄여가요'라고 하지 말 것."
                                 + " 말한다면 그 거래를 날짜나 금액으로 밝히고, 같은 문장이나 다음 문장에서 금액 없이 '이런 소비는 다음엔 줄여가는 게 좋겠어요'처럼 줄이자고 말할 것."
                                 + " 충동·후회를 저축 목표에서 멀어지는 금액의 원인으로 잇지 말 것.";
                     case "평소 기준" -> "'평소'는 직전 4주 평균이다. 지난주와 비교한 금액에는 '지난주보다'라고 쓸 것.";
@@ -456,6 +457,9 @@ public class FeedbackRenderer {
     /** 금액을 줄이자는 말 ("81,921원을 줄여봐요"). */
     private static final Pattern AMOUNT_TO_REDUCE = Pattern.compile("원(?:을|씩|만큼)?\\s*(?:더\\s*)?(?:줄여|줄이|줄일|아껴|아끼)");
 
+    /** 대상 거래에만 쓰라고 한 '이런 소비는 다음엔 줄여가는 게 좋겠어요' 문형의 앞부분. */
+    private static final Pattern SIMILAR_SPENDING = Pattern.compile("(?:이런|이러한|그런|비슷한)\\s*(?:소비|지출|결제)");
+
     /** 다음 문장이 앞 문장의 감정을 받아 저축 목표 이탈의 원인으로 잇는 말. */
     private static final Pattern CAUSE_FROM_PREVIOUS =
             Pattern.compile("^(?:이|그)\\s*(?:때문|탓|바람|영향)[^.]*?(?:저축\\s*목표|멀어)");
@@ -506,7 +510,36 @@ public class FeedbackRenderer {
             // 앞으로의 소비를 줄이자는 말에는 금액을 붙이지 않는다 — 이미 쓴 그 돈을 줄이라는 말이 된다
             if (AMOUNT_TO_REDUCE.matcher(advice).find()) return false;
         }
-        return true;
+        return !reduceOnOtherNegative(ss, targets, c);
+    }
+
+    /**
+     * 감정 말 없이 대상이 아닌 충동·후회 거래(주목 거래)를 금액이나 메모로 밝히고 '이런 소비는 줄여가요'라고 하는지 (#214, 골든셋 K005). 감정을 말하지 않아도
+     * 그 거래를 줄일 소비로 짚으면 비대상 거래의 충동·후회를 말한 것과 같다. #201 생성 평가 GW12 렌더 12개 중 3개가 "이번 주 가장 큰 한 건은 뽑기 37,000원이었는데,
+     * 다음엔 이런 소비는 줄여가는 게 좋겠어요"로 통과했다. 감정이 없는 거래나 대상 거래는 막지 않는다.
+     */
+    private boolean reduceOnOtherNegative(List<String> ss, List<CategoryOverspend> targets, FeedbackContext c) {
+        List<TransactionHighlight> others = c.weekHighlights().stream()
+                .filter(h -> isNegativeEmotion(h.emotion()))
+                .filter(h -> targets.stream().noneMatch(t -> t.largestSingleWon() == h.amountWon()))
+                .toList();
+        if (others.isEmpty()) return false;
+        for (int i = 0; i < ss.size(); i++) {
+            String s = ss.get(i);
+            Matcher similar = SIMILAR_SPENDING.matcher(s);
+            if (!similar.find() || !REDUCE.matcher(s.substring(similar.end())).find()) continue;
+            // 거래는 같은 문장이나 바로 앞 문장에서 밝힌다
+            String scope = i > 0 ? ss.get(i - 1) + " " + s : s;
+            List<MoneyMention> money = extractMoneyMentions(scope);
+            for (TransactionHighlight h : others) {
+                boolean named = money.stream().anyMatch(m -> matches(m, h.amountWon()))
+                        || (h.memo() != null
+                                && !h.memo().isBlank()
+                                && scope.contains(h.memo().strip()));
+                if (named) return true;
+            }
+        }
+        return false;
     }
 
     /** 감정이 들어간 절이 대상이 아닌 초과 카테고리를 말하고 대상 카테고리는 말하지 않는지. 재료에 없는 말(예: 거래처 이름)까지는 보지 못한다. */
@@ -638,7 +671,8 @@ public class FeedbackRenderer {
 
     private static final Pattern OVERSPEND_WORD = Pattern.compile("초과|넘");
 
-    private static final Pattern SHARE_CLAIM = Pattern.compile("큰\\s*(?:부분|몫)");
+    /** 비중 주장. '대부분'도 같은 주장이다 (#214, 골든셋 K002: "족발·카페 12만 4천 원이 월말 초과 대부분을 차지해요"). */
+    private static final Pattern SHARE_CLAIM = Pattern.compile("큰\\s*(?:부분|몫)|대부분");
 
     /** 서술어로 끝나는 절. '큰 부분' 주장에 묶이는 나열은 서술어 없이 쉼표로 이어진 절까지다. */
     private static final Pattern PREDICATE_END = Pattern.compile("(?:고|며|는데|지만|서|요|다)\\s*$");

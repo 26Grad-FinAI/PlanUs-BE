@@ -282,6 +282,41 @@ class LlmEvalTest {
         assertThat(LlmEval.jsonHash(lf.replace("\n", "\r\n"))).isEqualTo("12ed91cb1964");
     }
 
+    @Test
+    @DisplayName("replay: 저장된 응답을 지금 검사기로 다시 판정하고, 재료가 바뀐 시나리오는 건너뛴다")
+    void replayRechecksSavedTexts() throws Exception {
+        LlmEval.ScenarioFile file = LlmEval.scenarios();
+        var gw12 = file.weekly().stream()
+                .filter(w -> w.id().equals("GW12"))
+                .findFirst()
+                .orElseThrow();
+        String hash = LlmEval.contextHash(gw12.context());
+        // #201 PR CI에서 1차 통과했던 응답 (#214에서 거절하게 됨), 그리고 처음부터 통과해야 하는 응답
+        String nonTarget = "이번 주는 224,000원을 써서 평소보다 15,000원 더 썼고, 지금까지 이번 달 예산의 63%를 썼는데 보통 이맘때는 57%라"
+                + " 속도가 조금 빠른 편이에요. 식대에서 이대로면 월말에 78,000원 넘을 것 같아서 남은 13일 동안 식사 횟수를 조금 줄여보는 게"
+                + " 도움이 될 거예요. 이번 주 가장 큰 한 건은 뽑기 37,000원이었는데, 다음엔 이런 소비는 줄여가는 게 좋겠어요.";
+        String fine = "이번 주는 224,000원을 써서 평소보다 15,000원 더 썼고, 지금까지 이번 달 예산의 63%를 썼는데 보통 이맘때는 57%라"
+                + " 속도가 조금 빠른 편이에요. 식대에서 이대로면 월말에 78,000원 넘을 것 같아서 남은 13일 동안 식사 횟수를 조금 줄여보는 게"
+                + " 도움이 될 거예요.";
+        List<ScenarioResult> s = List.of(
+                new ScenarioResult(
+                        "GW12",
+                        "위험",
+                        hash,
+                        "p",
+                        List.of(
+                                new Render(Outcome.FIRST_PASS, 1, List.of(), nonTarget),
+                                new Render(Outcome.FIRST_PASS, 1, List.of(), fine))),
+                new ScenarioResult(
+                        "GW01", "위험", "changed", "p", List.of(new Render(Outcome.FIRST_PASS, 1, List.of(), "문장"))));
+        Result r = new Result("c", "m", "p", 1, 200, 3, 0, 1, 1, 0, 0, 0.1, 1, 1, s);
+
+        assertThat(LlmEval.replay(List.of(r)))
+                .contains("통과했던 응답 2개 중 지금 거절 1개")
+                .contains("재료가 바뀌어 건너뛴 렌더 1개")
+                .contains("| GW12 | 부정 감정 |");
+    }
+
     // ── 비교 규칙 ──
 
     /** 시나리오 24개 × 3회. {@code failing}개 시나리오는 3회 모두 {@code outcome}, 나머지는 1차 통과. */
