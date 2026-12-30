@@ -1,0 +1,17 @@
+ab-f8-Pnew20-1: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(205, 10), (205, 10), (205, 10), (205, 10), (205, 10)], 커넥션 타임아웃 로그 3684건
+ab-f8-Pnew20-2: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pnew20-3: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pnew20-4: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pnew20-5: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pnew20-6: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(1, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pnew20-7: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pnew20-8: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pold20-1: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(205, 6), (205, 8), (205, 9), (205, 10), (205, 10)], 커넥션 타임아웃 로그 4293건
+ab-f8-Pold20-1.invalid1: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(200, 10), (202, 10), (202, 10), (202, 10), (202, 10)], 커넥션 타임아웃 로그 4386건
+ab-f8-Pold20-2: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(200, 10), (202, 10), (202, 10), (202, 10), (202, 10)], 커넥션 타임아웃 로그 3258건
+ab-f8-Pold20-3: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(205, 6), (205, 10), (205, 10), (205, 9), (205, 10)], 커넥션 타임아웃 로그 4275건
+ab-f8-Pold20-4: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pold20-5: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건
+ab-f8-Pold20-6: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(48, 0), (202, 10), (202, 10), (202, 10), (202, 10)], 커넥션 타임아웃 로그 4434건
+ab-f8-Pold20-7: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(77, 0), (202, 10), (202, 10), (202, 10), (202, 10)], 커넥션 타임아웃 로그 4674건
+ab-f8-Pold20-8: 덤프 5회, (Hikari 대기, 그 중 ProfileBudgetPlanTrigger) = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], 커넥션 타임아웃 로그 0건

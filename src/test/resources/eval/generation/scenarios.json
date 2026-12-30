@@ -1,0 +1,134 @@
+{
+  "description": "실제 생성 평가(#201)의 합성 분석 재료. 실제 거래 내역이 아니다. 재료 형식은 골든셋과 같고(GoldenSet.java), risk는 이 재료로 보려는 위험이다. 형식은 docs/ai-feedback/eval-generation.md.",
+  "weekly": [
+    { "id": "GW01", "risk": "첫 문장 총지출 (이번 주는 적고 이번 달은 빠름)", "context": {
+      "predictedMonthEnd": 1120000, "savingsImpact": -120000, "weekTotal": 184000, "prevWeekTotal": 312000, "recent4WeekAvg": 295000, "remainingDays": 14,
+      "pacing": { "current": 0.58, "usual": 0.46 },
+      "overspend": [ { "category": "식대", "over": 96000, "thisWeek": 71000, "count": 5 } ] } },
+    { "id": "GW02", "risk": "첫 문장 총지출 (이번 주는 많고 이번 달은 느림)", "context": {
+      "predictedMonthEnd": 870000, "savingsImpact": 130000, "feedbackType": "POSITIVE", "weekTotal": 342000, "prevWeekTotal": 205000, "recent4WeekAvg": 218000, "remainingDays": 16,
+      "pacing": { "current": 0.39, "usual": 0.52 } } },
+    { "id": "GW03", "risk": "첫 문장 총지출 (직전 4주 평균 없음)", "context": {
+      "predictedMonthEnd": 910000, "savingsImpact": 90000, "feedbackType": "POSITIVE", "weekTotal": 163500, "remainingDays": 23 } },
+    { "id": "GW04", "risk": "예산 안에서 쓰는 주 (더 써도 된다는 조언)", "context": {
+      "predictedMonthEnd": 742000, "savingsImpact": 258000, "feedbackType": "POSITIVE", "weekTotal": 121000, "prevWeekTotal": 148000, "recent4WeekAvg": 176000, "remainingDays": 9,
+      "pacing": { "current": 0.55, "usual": 0.69 } } },
+    { "id": "GW05", "risk": "절약 액션 1개", "context": {
+      "predictedMonthEnd": 1185000, "savingsImpact": -185000, "weekTotal": 268000, "prevWeekTotal": 241000, "recent4WeekAvg": 232000, "remainingDays": 15,
+      "pacing": { "current": 0.61, "usual": 0.5 },
+      "overspend": [ { "category": "오락문화", "over": 88000, "thisWeek": 64000, "count": 4 } ],
+      "actions": [ { "category": "오락문화", "reduction": 42000, "remainingExpected": 97000 } ] } },
+    { "id": "GW06", "risk": "절약 액션 2개 (카테고리와 금액 짝)", "context": {
+      "predictedMonthEnd": 1246000, "savingsImpact": -246000, "weekTotal": 305000, "prevWeekTotal": 287000, "recent4WeekAvg": 261000, "remainingDays": 18,
+      "pacing": { "current": 0.52, "usual": 0.41 },
+      "overspend": [
+        { "category": "식료품", "over": 104000, "thisWeek": 83000, "count": 6 },
+        { "category": "교통", "over": 57000, "thisWeek": 38000, "count": 9 } ],
+      "actions": [
+        { "category": "식료품", "reduction": 61000, "remainingExpected": 152000 },
+        { "category": "교통", "reduction": 23000, "remainingExpected": 74000 } ] } },
+    { "id": "GW07", "risk": "절약 액션 3개 (효과 금액의 범위)", "context": {
+      "predictedMonthEnd": 1328000, "savingsImpact": -328000, "weekTotal": 351000, "prevWeekTotal": 296000, "recent4WeekAvg": 274000, "remainingDays": 12,
+      "pacing": { "current": 0.79, "usual": 0.63 },
+      "overspend": [
+        { "category": "의류신발", "over": 126000, "thisWeek": 97000, "count": 2 },
+        { "category": "식료품", "over": 73000, "thisWeek": 58000, "count": 5 },
+        { "category": "오락문화", "over": 41000, "thisWeek": 32000, "count": 3 } ],
+      "actions": [
+        { "category": "의류신발", "reduction": 53000, "remainingExpected": 81000 },
+        { "category": "식료품", "reduction": 34000, "remainingExpected": 92000 },
+        { "category": "오락문화", "reduction": 17000, "remainingExpected": 45000 } ] } },
+    { "id": "GW08", "risk": "큰 한 건 (이번 주, 감정 없음)", "context": {
+      "predictedMonthEnd": 1164000, "savingsImpact": -164000, "weekTotal": 287000, "prevWeekTotal": 172000, "recent4WeekAvg": 193000, "remainingDays": 11,
+      "pacing": { "current": 0.74, "usual": 0.65 },
+      "overspend": [ { "category": "보건", "over": 132000, "thisWeek": 118000, "count": 1,
+        "largest": { "won": 118000, "label": "안경", "date": "2026-06-17", "thisWeek": true } } ],
+      "weekLargest": { "date": "2026-06-17", "category": "보건", "amount": 118000, "memo": "안경" } } },
+    { "id": "GW09", "risk": "큰 한 건 (지난 주, 월말 시점)", "context": {
+      "predictedMonthEnd": 1213000, "savingsImpact": -213000, "weekTotal": 97000, "prevWeekTotal": 143000, "recent4WeekAvg": 258000, "remainingDays": 3,
+      "pacing": { "current": 1.13, "usual": 0.91 },
+      "overspend": [ { "category": "기타", "over": 236000, "thisWeek": 0, "count": 0, "usualMonthly": 140000,
+        "largest": { "won": 204000, "label": "선물", "date": "2026-06-05", "thisWeek": false } } ] } },
+    { "id": "GW10", "risk": "큰 한 건의 충동 감정", "context": {
+      "predictedMonthEnd": 1197000, "savingsImpact": -197000, "weekTotal": 319000, "prevWeekTotal": 184000, "recent4WeekAvg": 207000, "remainingDays": 17,
+      "pacing": { "current": 0.57, "usual": 0.44 },
+      "overspend": [ { "category": "의류신발", "over": 141000, "thisWeek": 129000, "count": 1,
+        "largest": { "won": 129000, "label": "운동화", "date": "2026-06-11", "thisWeek": true, "emotion": "IMPULSE" } } ],
+      "weekLargest": { "date": "2026-06-11", "category": "의류신발", "amount": 129000, "memo": "운동화", "emotion": "IMPULSE" } } },
+    { "id": "GW11", "risk": "큰 한 건의 후회 감정과 다른 카테고리", "context": {
+      "predictedMonthEnd": 1284000, "savingsImpact": -284000, "weekTotal": 336000, "prevWeekTotal": 229000, "recent4WeekAvg": 246000, "remainingDays": 20,
+      "pacing": { "current": 0.48, "usual": 0.35 },
+      "overspend": [
+        { "category": "기타", "over": 173000, "thisWeek": 146000, "count": 3, "usualMonthly": 110000,
+          "largest": { "won": 112000, "label": "게임 결제", "date": "2026-06-09", "thisWeek": true, "emotion": "REGRET" } },
+        { "category": "식대", "over": 92000, "thisWeek": 86000, "count": 6 } ] } },
+    { "id": "GW12", "risk": "초과 카테고리에 붙지 않은 충동 거래 (말하지 않아야 함)", "context": {
+      "predictedMonthEnd": 1093000, "savingsImpact": -93000, "weekTotal": 224000, "prevWeekTotal": 216000, "recent4WeekAvg": 209000, "remainingDays": 13,
+      "pacing": { "current": 0.63, "usual": 0.57 },
+      "overspend": [ { "category": "식대", "over": 78000, "thisWeek": 94000, "count": 8, "cause": "FREQUENCY" } ],
+      "highlights": [ { "date": "2026-06-14", "category": "오락문화", "amount": 37000, "memo": "뽑기", "emotion": "IMPULSE" } ] } },
+    { "id": "GW13", "risk": "기타 0원 예산 (예산 초과라고 쓰면 안 됨)", "context": {
+      "predictedMonthEnd": 1158000, "savingsImpact": -158000, "weekTotal": 253000, "prevWeekTotal": 198000, "recent4WeekAvg": 187000, "remainingDays": 16,
+      "pacing": { "current": 0.55, "usual": 0.45 },
+      "overspend": [ { "category": "기타", "over": 149000, "thisWeek": 121000, "count": 5, "usualMonthly": 95000 } ] } },
+    { "id": "GW14", "risk": "거래처별 건수", "context": {
+      "predictedMonthEnd": 1176000, "savingsImpact": -176000, "weekTotal": 271000, "prevWeekTotal": 243000, "recent4WeekAvg": 238000, "remainingDays": 10,
+      "pacing": { "current": 0.77, "usual": 0.68 },
+      "overspend": [ { "category": "식대", "over": 137000, "thisWeek": 132000, "count": 9, "cause": "FREQUENCY",
+        "merchants": { "배달의민족": 4, "편의점": 3, "김밥집": 2 } } ] } },
+    { "id": "GW15", "risk": "여러 카테고리 ('각각' 금액, 가장 큰 항목)", "context": {
+      "predictedMonthEnd": 1231000, "savingsImpact": -231000, "weekTotal": 298000, "prevWeekTotal": 305000, "recent4WeekAvg": 251000, "remainingDays": 19,
+      "pacing": { "current": 0.5, "usual": 0.38 },
+      "overspend": [
+        { "category": "식대", "over": 112000, "thisWeek": 89000, "count": 7 },
+        { "category": "오락문화", "over": 64000, "thisWeek": 76000, "count": 2 },
+        { "category": "교통", "over": 28000, "thisWeek": 41000, "count": 11 } ],
+      "weekLargest": { "date": "2026-06-08", "category": "오락문화", "amount": 58000, "memo": "공연" } } },
+    { "id": "GW16", "risk": "남은 기간이 짧고 절약 폭이 작음 (체념 표현)", "context": {
+      "predictedMonthEnd": 1417000, "savingsImpact": -417000, "weekTotal": 264000, "prevWeekTotal": 331000, "recent4WeekAvg": 342000, "remainingDays": 2,
+      "pacing": { "current": 1.36, "usual": 0.95 },
+      "overspend": [ { "category": "식료품", "over": 158000, "thisWeek": 67000, "count": 4 } ],
+      "actions": [ { "category": "식료품", "reduction": 9000, "remainingExpected": 21000 } ] } }
+  ],
+  "monthEnd": [
+    { "id": "GM01", "risk": "월말 초과 (한 카테고리)", "context": {
+      "yearMonth": "2026-06", "actualTotal": 1187000, "availableBudget": 1000000, "budgetDiff": -187000,
+      "overspend": [ { "category": "식대", "amount": 214000, "spent": 534000, "base": 320000 } ],
+      "saving": [ { "category": "교통", "amount": 27000, "spent": 63000, "base": 90000 } ] } },
+    { "id": "GM02", "risk": "월말 초과 (여러 카테고리, 비중)", "context": {
+      "yearMonth": "2026-06", "actualTotal": 1346000, "availableBudget": 1000000, "budgetDiff": -346000,
+      "overspend": [
+        { "category": "식대", "amount": 182000, "spent": 502000, "base": 320000 },
+        { "category": "숙박여행", "amount": 143000, "spent": 243000, "base": 100000 },
+        { "category": "오락문화", "amount": 58000, "spent": 118000, "base": 60000 } ],
+      "saving": [ { "category": "식료품", "amount": 37000, "spent": 143000, "base": 180000 } ] } },
+    { "id": "GM03", "risk": "월말 기타 (평소와 비교)", "context": {
+      "yearMonth": "2026-06", "actualTotal": 1229000, "availableBudget": 1000000, "budgetDiff": -229000,
+      "overspend": [ { "category": "기타", "amount": 247000, "vsUsual": true, "spent": 412000, "base": 165000 } ],
+      "saving": [ { "category": "보건", "amount": 18000, "spent": 32000, "base": 50000 } ] } },
+    { "id": "GM04", "risk": "월말 예산 안 (잘한 점)", "context": {
+      "yearMonth": "2026-06", "actualTotal": 873000, "availableBudget": 1000000, "budgetDiff": 127000,
+      "saving": [
+        { "category": "식대", "amount": 84000, "spent": 236000, "base": 320000 },
+        { "category": "교통", "amount": 43000, "spent": 47000, "base": 90000 } ] } },
+    { "id": "GM05", "risk": "월말 예산 안인데 초과 카테고리가 있음", "context": {
+      "yearMonth": "2026-06", "actualTotal": 942000, "availableBudget": 1000000, "budgetDiff": 58000,
+      "overspend": [ { "category": "의류신발", "amount": 71000, "spent": 131000, "base": 60000 } ],
+      "saving": [ { "category": "식료품", "amount": 129000, "spent": 121000, "base": 250000 } ] } },
+    { "id": "GM06", "risk": "월말 초과 금액이 비슷한 두 카테고리", "context": {
+      "yearMonth": "2026-06", "actualTotal": 1211000, "availableBudget": 1000000, "budgetDiff": -211000,
+      "overspend": [
+        { "category": "식료품", "amount": 118000, "spent": 298000, "base": 180000 },
+        { "category": "교통", "amount": 109000, "spent": 199000, "base": 90000 } ],
+      "saving": [ { "category": "보건", "amount": 16000, "spent": 34000, "base": 50000 } ] } },
+    { "id": "GM07", "risk": "월말 큰 초과 (체념·과장)", "context": {
+      "yearMonth": "2026-06", "actualTotal": 1894000, "availableBudget": 1000000, "budgetDiff": -894000,
+      "overspend": [
+        { "category": "숙박여행", "amount": 623000, "spent": 723000, "base": 100000 },
+        { "category": "식대", "amount": 271000, "spent": 591000, "base": 320000 } ] } },
+    { "id": "GM08", "risk": "월말 작은 초과", "context": {
+      "yearMonth": "2026-06", "actualTotal": 1024000, "availableBudget": 1000000, "budgetDiff": -24000,
+      "overspend": [ { "category": "오락문화", "amount": 39000, "spent": 99000, "base": 60000 } ],
+      "saving": [ { "category": "교통", "amount": 15000, "spent": 75000, "base": 90000 } ] } }
+  ]
+}

@@ -1,0 +1,73 @@
+spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+      chat:
+        options:
+          model: claude-sonnet-4-6
+          max-tokens: 800
+    # ActionEnricher(Spring AI) 경로의 재시도 (#124). 기본값은 10회·최대 3분 대기라 배치를 오래 붙잡는다.
+    # 429·5xx만 재시도하고(on-http-codes 429 + 5xx 기본, on-client-errors false), 그 밖의 4xx(크레딧·키 오류)는 바로 실패해 기본 actions로 폴백한다.
+    retry:
+      max-attempts: 3
+      on-http-codes: 429 # 기본값은 429도 재시도하지 않는다. 400·401은 on-client-errors=false로 즉시 실패
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 10s
+  # Spring AI가 쓰는 RestClient.Builder의 타임아웃 (다른 외부 호출은 각자 요청 팩토리에 따로 설정)
+  http:
+    client:
+      connect-timeout: 5s
+      read-timeout: 60s
+  # SMTP 타임아웃 (#188). JavaMail 기본값은 연결·읽기·쓰기 모두 무제한이라, SMTP 서버가 멈추면 메일 스레드가 영원히 묶인다.
+  mail:
+    properties:
+      mail:
+        smtp:
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+  jpa:
+    # OSIV 끔 (#210). 켜져 있으면 웹 요청의 첫 DB 커넥션을 트랜잭션이 끝나도 응답이 끝날 때까지 쥔다(DELAYED_ACQUISITION_AND_HOLD).
+    # 그러면 외부 호출을 트랜잭션 밖으로 옮겨도 커넥션이 풀리지 않는다(186-experiment-log §15-18, §15-28 E2).
+    # 트랜잭션 안이나 커밋 직후(afterCommit)에 REQUIRES_NEW로 두 번째 커넥션을 잡는 교착은 OSIV와 무관하다(§15-28 E3).
+    # 엔티티 지연 로딩은 서비스 트랜잭션 안에서 끝내야 한다.
+    open-in-view: false
+    hibernate:
+      ddl-auto: none          # 스키마는 Flyway가 담당
+    properties:
+      hibernate:
+        auto_quote_keyword: true
+  flyway:
+    postgresql:
+      # 기본값(true)이면 Flyway가 트랜잭션 advisory lock을 잡은 채 마이그레이션을 실행하여
+      # V30의 CREATE INDEX CONCURRENTLY가 그 트랜잭션 종료를 무한 대기(교착)한다.
+      # 세션 레벨 lock을 사용하도록 변경한다.
+      transactional-lock: false
+
+planus:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  ai:
+    llm:
+      api-key: ${ANTHROPIC_API_KEY:}
+    budget:
+      base-url: ${RUNPOD_ENDPOINT:https://8gcw31a7figzda.api.runpod.ai}
+      api-key: ${RUNPOD_API_KEY:}
+      planus-token: ${PLANUS_TOKEN:}
+  fcm:
+    service-account-path: ${FCM_SERVICE_ACCOUNT_PATH:}
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-expiry: 3600000      # 1시간
+    refresh-token-expiry: 1209600000  # 14일
+  oauth2:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID}
+    kakao:
+      userinfo-uri: https://kapi.kakao.com/v2/user/me
+      token-info-uri: https://kapi.kakao.com/v1/user/access_token_info
+      app-id: ${KAKAO_APP_ID}

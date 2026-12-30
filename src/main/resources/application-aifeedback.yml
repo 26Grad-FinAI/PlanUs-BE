@@ -1,0 +1,36 @@
+# ── AI 피드백 설정값 (planus.ai.*) ──
+# 실행 프로필로 켜지 않는다(SPRING_PROFILES_ACTIVE는 dev·loadtest). 생성 평가(LlmEval)가 운영과 같은 모델·max-tokens를 쓰려고 이 파일을 읽는다.
+# 앱의 spring.* 설정(DB·JPA·Flyway·Spring AI)은 application.yaml에 있다. 예전에 여기 있던 같은 설정은 쓰이지 않아 지웠다 (#210, #189).
+# 이 파일을 바꾸면 유료 llm-eval 워크플로가 돈다.
+planus:
+  ai:
+    weekly-cron: "0 0 9 * * MON"
+    llm:
+      api-key: ${ANTHROPIC_API_KEY}
+      model: claude-sonnet-4-6
+      max-tokens: 600
+    # [3] 이상치 탐지
+    point-z: 3.5
+    trend-ratio: 1.40
+    high-freq-categories: [1, 7, 4, 5]
+    baseline-weeks: 8
+    # [3] 이상치 신뢰도 표본 기준
+    conf-high-min-samples: 30
+    conf-medium-min-samples: 15
+    # [3] 이상치 노출(HIGH) 금액 기준 (#159)
+    point-high-min-won: 30000
+    trend-high-min-increase-won: 20000
+    trend-notable-ratio: 1.25
+    # [1.5] 활동성 가드
+    activity-threshold: 0.50
+    # [6] 절약 액션
+    reduction-ratio: 0.50
+    # [3.5] 메모 질문 큐
+    weekly-question-cap: 3
+    # 월말 검증 배치
+    month-end-cron: "0 0 3 1 * *"
+    # 카테고리 속성 (시스템 기본)
+    category:
+      essential: [3, 6]
+      semi-essential: [1, 2, 9]
+      spike-prone: [8]

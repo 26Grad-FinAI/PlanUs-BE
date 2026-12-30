@@ -1,0 +1,237 @@
+name: LLM 피드백 평가
+
+# 검사기 골든셋(#198)과 실제 생성 평가(#201)를 돌려 PR 코멘트 하나로 알린다. PR을 막지 않는다.
+# 설명과 비용: docs/ai-feedback/eval-generation.md
+on:
+  pull_request:
+    branches:
+      - develop
+    # 아래 EVAL_PATHS와 같게 유지한다
+    paths:
+      - "src/main/java/com/planus/backend/domain/aifeedback/llm/**"
+      - "src/main/resources/application-aifeedback.yml"
+      - "gradle/llm-eval.gradle"
+      - "src/test/resources/eval/**"
+      - "src/test/java/com/planus/backend/domain/aifeedback/llm/LlmEval*.java"
+      - "src/test/java/com/planus/backend/domain/aifeedback/llm/LlmRenderMeter.java"
+      - "src/test/java/com/planus/backend/domain/aifeedback/llm/GoldenSet*.java"
+      - ".github/workflows/llm-eval.yml"
+  schedule:
+    # 매일 03:23 (한국 시간). 평가 대상이 그대로면 LLM을 부르지 않는다.
+    # 정각은 Actions 부하가 몰려 schedule이 늦거나 빠질 수 있어 피한다 (2026-12-29 03:00 실행이 7시간 반 늦게 시작됐다)
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "baseline: 기준선 다시 재기 / aa: 같은 코드를 두 번 재서 자연 변동 확인 (비용 2배)"
+        type: choice
+        options:
+          - baseline
+          - aa
+        default: baseline
+      repeat:
+        description: 시나리오당 반복 횟수
+        default: "3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llm-eval-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  EVAL_PATHS: >-
+    src/main/java/com/planus/backend/domain/aifeedback/llm
+    src/main/resources/application-aifeedback.yml
+    gradle/llm-eval.gradle
+    src/test/resources/eval/generation
+    src/test/java/com/planus/backend/domain/aifeedback/llm/LlmEval.java
+    src/test/java/com/planus/backend/domain/aifeedback/llm/LlmEvalProxy.java
+    src/test/java/com/planus/backend/domain/aifeedback/llm/LlmRenderMeter.java
+    src/test/java/com/planus/backend/domain/aifeedback/llm/GoldenSet.java
+  CALL_CAP: "200" # 실행 한 번에 보내는 API 요청의 상한 (클라이언트 재시도 포함)
+  OUT: build/reports/eval
+
+jobs:
+  evaluate:
+    name: 골든셋·생성 평가
+    # fork PR에는 시크릿과 쓰기 권한이 없다
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - name: 소스 코드 내려받기
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 기준선 내려받기
+        # 기준선을 못 받아도 평가는 돌린다. 기준선 없이 비교하고, develop이면 새로 재서 저장한다 (CodeRabbit)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT"
+          # 이 저장소의 develop에서 만든 것 중 가장 최근의 만료되지 않은 기준선
+          id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=llm-eval-baseline&per_page=100" --jq '
+            [.artifacts[]
+             | select(.expired | not)
+             | select(.workflow_run.head_branch == "develop" and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+            | sort_by(.created_at) | last | .id // empty')"
+          if [ -z "$id" ]; then
+            echo "기준선 없음"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > baseline.zip
+          unzip -q -o baseline.zip -d baseline
+          mv baseline/generation.json "$OUT/baseline.json"
+          echo "기준선 커밋: $(jq -r .commit "$OUT/baseline.json")"
+
+      - name: 생성 평가를 돌릴지 정하기
+        id: plan
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          set -euo pipefail
+          run=true
+          reason=""
+          if [ "$HAS_KEY" != "true" ]; then
+            run=false
+            reason="저장소 Secrets에 ANTHROPIC_API_KEY가 없어 생성 평가를 건너뛰었습니다."
+          elif [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ -f "$OUT/baseline.json" ]; then
+            base="$(jq -r .commit "$OUT/baseline.json")"
+            # 판정에 못 쓰는 기준선(상한에 걸림, API 오류가 허용치 초과)이면 코드가 그대로여도 다시 잰다 (CodeRabbit)
+            max_err="$(jq -r .maxErrorRate src/test/resources/eval/generation/rule.json)"
+            usable="$(jq --argjson max "$max_err" '[.scenarios[].renders[]] as $r
+              | (.skippedRenders == 0) and (($r | map(select(.outcome == "ERROR")) | length) <= $max * ($r | length))' "$OUT/baseline.json")"
+            # shellcheck disable=SC2086
+            if [ "$usable" = "true" ] && git cat-file -e "$base^{commit}" 2>/dev/null && git diff --quiet "$base" HEAD -- $EVAL_PATHS; then
+              run=false
+              reason="기준선($base) 이후 평가 대상이 바뀌지 않아 LLM을 부르지 않았습니다."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          if [ "$run" = "false" ]; then echo "::notice title=생성 평가 건너뜀::$reason"; fi
+
+      - name: JDK 21 설정
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Gradle 캐시 설정
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 검사기 골든셋
+        id: golden
+        continue-on-error: true # 실패는 DEV CI/CD의 테스트가 알린다. 여기서는 리포트만 만든다
+        run: ./gradlew test --tests '*GoldenSetTest' --no-daemon
+
+      - name: 생성 평가
+        id: generate
+        if: ${{ steps.plan.outputs.run == 'true' }}
+        continue-on-error: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          REPEAT: ${{ inputs.repeat || '3' }}
+          MODE: ${{ inputs.mode || 'baseline' }}
+        run: |
+          set -euo pipefail
+          [[ "$REPEAT" =~ ^[1-9]$ ]] || { echo "repeat은 1~9여야 합니다." >&2; exit 1; }
+          ./gradlew llmEval --no-daemon -Pcmd=run -Pout="$OUT/generation.json" -Prepeat="$REPEAT" -Pcap="$CALL_CAP"
+          if [ "$MODE" = "aa" ]; then
+            ./gradlew llmEval --no-daemon -Pcmd=run -Pout="$OUT/generation-second.json" -Prepeat="$REPEAT" -Pcap="$CALL_CAP"
+            ./gradlew llmEval --no-daemon -Pcmd=compare -Pbase="$OUT/generation.json" -Pcurrent="$OUT/generation-second.json" -Pout="$OUT/generation.md" -Paa=true
+          elif [ -f "$OUT/baseline.json" ]; then
+            ./gradlew llmEval --no-daemon -Pcmd=compare -Pbase="$OUT/baseline.json" -Pcurrent="$OUT/generation.json" -Pout="$OUT/generation.md"
+          else
+            ./gradlew llmEval --no-daemon -Pcmd=compare -Pcurrent="$OUT/generation.json" -Pout="$OUT/generation.md"
+          fi
+
+      - name: 기준선 자격 확인
+        id: usable
+        if: ${{ steps.generate.outcome == 'success' }}
+        continue-on-error: true
+        # 상한에 걸렸거나 API 오류가 허용치를 넘은 결과는 기준선으로 저장하지 않는다 (CodeRabbit)
+        run: ./gradlew llmEval --no-daemon -q -Pcmd=check -Pcurrent="$OUT/generation.json"
+
+      - name: 리포트 합치기
+        if: ${{ !cancelled() }}
+        env:
+          REASON: ${{ steps.plan.outputs.reason }}
+          GENERATE: ${{ steps.generate.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT"
+          {
+            echo "<!-- llm-eval -->"
+            if [ -f "$OUT/generation.md" ]; then
+              cat "$OUT/generation.md"
+            else
+              echo "## LLM 생성 평가 (#201)"
+              echo
+              if [ "$GENERATE" = "failure" ]; then
+                echo "생성 평가를 끝내지 못했습니다. [실행 로그]($RUN_URL)를 확인하세요."
+              else
+                echo "${REASON:-실행하지 않았습니다.}"
+              fi
+            fi
+            echo
+            if [ -f "$OUT/golden.md" ]; then
+              cat "$OUT/golden.md"
+            else
+              echo "검사기 골든셋 리포트가 만들어지지 않았습니다. [실행 로그]($RUN_URL)를 확인하세요."
+            fi
+          } > "$OUT/comment.md"
+          cat "$OUT/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GENERATE" = "failure" ]; then
+            echo "::warning title=생성 평가 실패::생성 평가를 끝내지 못했습니다"
+          elif grep -q "기준선보다 나빠짐" "$OUT/comment.md"; then
+            echo "::warning title=생성 품질 저하::$(grep -m1 "기준선보다 나빠짐" "$OUT/comment.md")"
+          fi
+
+      - name: PR 코멘트 갱신
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- llm-eval -->"))) | .id')"
+          id="${ids%%$'\n'*}"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$OUT/comment.md" --jq .html_url
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$OUT/comment.md" --jq .html_url
+          fi
+
+      - name: 기준선 저장
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && steps.generate.outcome == 'success' && steps.usable.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-eval-baseline
+          path: ${{ env.OUT }}/generation.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: 결과 보관
+        if: ${{ !cancelled() && steps.generate.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-eval-result
+          path: |
+            ${{ env.OUT }}/generation*.json
+            ${{ env.OUT }}/comment.md
+          if-no-files-found: ignore
+          retention-days: 30

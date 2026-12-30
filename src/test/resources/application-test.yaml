@@ -1,0 +1,24 @@
+spring:
+  ai:
+    anthropic:
+      api-key: test-dummy-key-not-used
+  mail:
+    host: localhost
+    port: 25
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:false}
+
+planus:
+  jwt:
+    secret: test-secret-key-for-unit-testing-only-32chars
+    access-token-expiry: 3600000
+    refresh-token-expiry: 1209600000
+  oauth2:
+    google:
+      client-id: test-client-id
+    kakao:
+      userinfo-uri: https://kapi.kakao.com/v2/user/me
+      token-info-uri: https://kapi.kakao.com/v1/user/access_token_info
+      app-id: 12345

@@ -1,0 +1,6 @@
+# #210 OSIV 끔 조건. 같은 이미지에서 이 값만 바꿔 잰다 (run.sh 의 세 번째 인자로 넘긴다).
+# osiv-off 이미지는 application.yaml 에서 이미 끄지만, 옛 이미지(mail-tx, prof-new)와 같은 방법으로 맞추려고 명시한다.
+services:
+  app:
+    environment:
+      SPRING_JPA_OPEN_IN_VIEW: "false"

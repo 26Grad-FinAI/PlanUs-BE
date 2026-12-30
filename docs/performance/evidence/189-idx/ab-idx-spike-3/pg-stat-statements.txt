@@ -1,0 +1,16 @@
+ calls | total_ms | mean_ms | pct  | rows_per_call |                                                                                q                                                                                 
+-------+----------+---------+------+---------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  2153 |     4650 |    2.16 | 28.1 |             6 | select extract(year from e1_0.expense_date),extract(month from e1_0.expense_date),coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.
+ 13888 |     2936 |    0.21 | 17.7 |            13 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source_expense_id,e1
+ 10921 |     2823 |    0.26 | 17.0 |            15 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source_expense_id,e1
+ 25213 |     2621 |    0.10 | 15.8 |             1 | select coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.type='EXPENSE' and e1_0.expense_date between $2 and $3
+ 40908 |      967 |    0.02 |  5.8 |             1 | select count(*) from "user" ua1_0 where ua1_0.id=$1
+ 80272 |      644 |    0.01 |  3.9 |             0 | BEGIN READ ONLY
+  2153 |      578 |    0.27 |  3.5 |            10 | select bc1_0.id,bc1_0.ai_amount,bc1_0.amount,bc1_0.budget_id,bc1_0.category_id,bc1_0.user_modified from budget_category bc1_0 where bc1_0.budget_id=$1
+ 13226 |      456 |    0.03 |  2.8 |             1 | select b1_0.id,b1_0.ai_summary,b1_0.ai_total_budget,b1_0.is_confirmed,b1_0.total_budget,b1_0.user_id,b1_0.year_month from budget b1_0 where b1_0.user_id=$1 and 
+  1544 |      363 |    0.24 |  2.2 |             1 | insert into expense (amount,category_id,created_at,emotion,expense_date,memo,is_planned,is_recurring,source_expense_id,description,type,user_id) values ($1,$2,$
+ 11073 |      320 |    0.03 |  1.9 |             1 | select ua1_0.id,ua1_0.age,ua1_0.created_at,ua1_0.email,ua1_0.employment_status,ua1_0.fcm_token,ua1_0.gender,ua1_0.home_ownership,ua1_0.monthly_fixed_expenses,ua
+  2153 |      158 |    0.07 |  1.0 |             7 | select e1_0.category_id,coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.type='EXPENSE' and e1_0.expense_date between $2 and $3 gro
+  1544 |       34 |    0.02 |  0.2 |             1 | SELECT 1 FROM ONLY "public"."user" x WHERE "id" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x
+(12 rows)
+

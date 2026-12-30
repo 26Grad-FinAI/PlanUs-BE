@@ -1,0 +1,19 @@
+time="2026-12-28T02:00:36Z" level=warning msg="Legacy env var detected, use --features or K6_FEATURES instead" env=K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM feature=native-histograms lifecycle=deprecated_alias source=env_legacy_alias
+time="2026-12-28T02:00:36Z" level=info msg="Experimental feature enabled" feature=native-histograms lifecycle=experimental
+
+=== load 요약 ===
+세션 3601 (중도 포기 0), 요청 16380 (85.9/s), 실패율 0.00% (타임아웃 10s)
+버린 반복(dropped_iterations) 0, 최대 VU 1500
+엔드포인트            count     p50     p95     p99     max (ms)
+home_summary           3601     3.6     8.0    14.3   162.0
+home_calendar          3601     3.0     6.6    10.9   162.1
+home_recent            3601     3.0     6.6    10.9   162.4
+home_daily             1798     2.3     4.8     8.7   123.3
+expense_create         1065     5.4     9.7    11.8   242.4
+report_monthly          945     5.4     9.9    12.7   167.1
+stats_monthly           696     5.2     9.6    14.3    39.5
+feedback_latest        1072     2.1     4.3     7.4    66.3
+PASS http_req_failed rate<0.01
+PASS http_req_duration{expected_response:true} p(95)<500
+PASS http_req_duration{expected_response:true} p(99)<1000
+PASS dropped_iterations count==0

@@ -1,0 +1,5 @@
+# E4 (15-30). 커넥션타임아웃='Connection is not available', 제출거부='작업 제출 거부', LazyInitialization
+ab-osiv-cur-burst-off-1 커넥션타임아웃=0 제출거부=4679 Lazy=0
+ab-osiv-cur-burst-off-2 커넥션타임아웃=0 제출거부=4696 Lazy=0
+ab-osiv-cur-mail-off-1 커넥션타임아웃=0 제출거부=0 Lazy=0
+ab-osiv-cur-mail-off-2 커넥션타임아웃=0 제출거부=0 Lazy=0

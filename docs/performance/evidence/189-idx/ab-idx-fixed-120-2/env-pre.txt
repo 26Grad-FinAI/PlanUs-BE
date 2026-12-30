@@ -1,0 +1,14 @@
+== WSL2 VM (컨테이너에서 본 /proc/meminfo)
+vm_mem_mib=15992 vm_swap_mib=4096 docker_mem_bytes=16769126400
+== Windows 메모리
+win_avail_mib=17902 vmmem_mib=3507 headroom_mib=5025 need_mib=2048
+== Windows Update
+os_build=26300.10251 reboot_pending=False kernel=6.18.58.1-microsoft-standard-WSL2
+expiry= PausedQualityStatus=0 PausedQualityDate_utc=2026-12-07 11:46:06
+user_confirmed: 2026-12-18 00:52 KST 사용자가 설정 화면에서 Windows Update 일시 중지 상태를 다시 확인했다고 알림 (#189 stress 측정 중 갱신)
+== Prometheus 수집 대상
+http://app:9091/actuator/prometheus=up
+== 앱 컨테이너 한도·JVM
+memory.max=1073741824 memory.swap.max=1073741824 cpu.max=200000 100000
+jvm_heap_max_mib=247 gc=Copy;
+ENV OK
