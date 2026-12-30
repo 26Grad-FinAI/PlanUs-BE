@@ -1,0 +1,16 @@
+ calls  | total_ms | mean_ms | pct  | rows_per_call |                                                                                q                                                                                 
+--------+----------+---------+------+---------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+   8137 |     6918 |    0.85 | 21.9 |             6 | select extract(year from e1_0.expense_date),extract(month from e1_0.expense_date),coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.
+   4799 |     3481 |    0.73 | 11.0 |            27 | select extract($4 from e1_0.expense_date),extract($5 from e1_0.expense_date),e1_0.category_id,coalesce(sum(e1_0.amount),$6) from expense e1_0 where e1_0.user_id
+  18001 |     3479 |    0.19 | 11.0 |            15 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source_expense_id,e1
+  26953 |     3470 |    0.13 | 11.0 |            12 | select e1_0.id,e1_0.amount,e1_0.category_id,e1_0.created_at,e1_0.emotion,e1_0.expense_date,e1_0.memo,e1_0.is_planned,e1_0.is_recurring,e1_0.source_expense_id,e1
+  47820 |     3047 |    0.06 |  9.6 |             1 | select coalesce(sum(e1_0.amount),0) from expense e1_0 where e1_0.user_id=$1 and e1_0.type='EXPENSE' and e1_0.expense_date between $2 and $3
+  86582 |     2493 |    0.03 |  7.9 |             1 | select count(*) from "user" ua1_0 where ua1_0.id=$1
+ 162957 |     1498 |    0.01 |  4.7 |             0 | BEGIN READ ONLY
+   5406 |     1090 |    0.20 |  3.4 |             1 | insert into expense (amount,category_id,created_at,emotion,expense_date,memo,is_planned,is_recurring,source_expense_id,description,type,user_id) values ($1,$2,$
+  32403 |      992 |    0.03 |  3.1 |             1 | select ua1_0.id,ua1_0.age,ua1_0.created_at,ua1_0.email,ua1_0.employment_status,ua1_0.fcm_token,ua1_0.gender,ua1_0.home_ownership,ua1_0.monthly_fixed_expenses,ua
+  30938 |      956 |    0.03 |  3.0 |             1 | select b1_0.id,b1_0.ai_summary,b1_0.ai_total_budget,b1_0.is_confirmed,b1_0.total_budget,b1_0.user_id,b1_0.year_month from budget b1_0 where b1_0.user_id=$1 and 
+   8137 |      734 |    0.09 |  2.3 |            10 | select bc1_0.id,bc1_0.ai_amount,bc1_0.amount,bc1_0.budget_id,bc1_0.category_id,bc1_0.user_modified from budget_category bc1_0 where bc1_0.budget_id=$1
+  14399 |      683 |    0.05 |  2.2 |             0 | select bpr1_0.id,bpr1_0.ai_response,bpr1_0.completed_at,bpr1_0.created_at,bpr1_0.error_message,bpr1_0.status,bpr1_0.user_id,bpr1_0.year_month from budget_plan_r
+(12 rows)
+
