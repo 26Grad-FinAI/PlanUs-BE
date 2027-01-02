@@ -159,25 +159,7 @@ PlanUs는 사용자가 예산을 직접 계산하고 지출을 혼자 점검하�
 
 ## 🏗 Architecture
 
-```mermaid
-flowchart LR
-    App[클라이언트 앱] -->|HTTPS| Nginx
-    subgraph EC2
-        Nginx --> API[Spring Boot API]
-        API --> Batch[배치<br/>주간·월말 피드백 / 월초 예산 / 반복 지출<br/>ShedLock]
-    end
-    API --> RDS[(PostgreSQL<br/>RDS)]
-    Batch --> RDS
-    API -->|예산 산출 비동기| RunPod[AI 예산 서버<br/>RunPod]
-    Batch -->|피드백 문장 생성| Claude[Claude API]
-    API -->|소셜 로그인| OAuth[Kakao / Google]
-    API -->|푸시| FCM[Firebase FCM]
-    API -->|인증 메일| SMTP
-
-    GH[GitHub Actions] -->|CI 테스트·이미지 빌드| ECR[AWS ECR]
-    ECR -->|배포 명령| EC2
-    GH -->|LLM 평가 PR 코멘트·야간 기준선| Claude
-```
+<img width="2442" height="2169" alt="KakaoTalk_20270102_142610139_01" src="https://github.com/user-attachments/assets/921fe6c8-6a29-4e77-95b9-fb8ba73259d5" />
 
 ---
 
