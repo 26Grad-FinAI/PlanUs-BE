@@ -1,6 +1,8 @@
 # 💸 PlanUs
-### 예산은 AI가 짜고, 소비는 AI가 매주 돌아봐 주는 가계부
-### AI 예산 산출 · 주간/월말 AI 피드백 · 절약 시뮬레이션 백엔드
+### 이번 달 예산, 이제 감으로 정하지 마세요
+### 공공데이터 기반 예산 제안 · AI 소비 분석 및 피드백 · 또래 비교 서비스
+<img width="1920" height="890" alt="planus-thumbnail" src="https://github.com/user-attachments/assets/e6670373-cba3-494b-a544-779070286e90" />
+
 
 ---
 
