@@ -1,0 +1,4 @@
+ac_online=True
+battery_pct=98
+power_scheme=전원 구성표 GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (균형 조정)
+power_mode_overlay_ac=ded574b5-45a0-4f42-8737-46345c09c238
